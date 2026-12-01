@@ -167,7 +167,11 @@ function makePackage(runRoot, records, runId, opts = {}) {
       '</summary><p>Shared: '+(cmp.shared||[]).length+
       ' · New in variation: '+(cmp.variationOnly||[]).length+
       ' · Baseline only: '+(cmp.baselineOnly||[]).length+'</p>'+
-      '<p class="muted">Fingerprints identify image resource paths without including URLs or preview tokens. Shared errors require review but are not proof the experiment caused them.</p>'+
+      '<p>Empty-source placeholders: baseline '+esc(cmp.placeholders?.baseline??'unknown')+
+      ', variation '+esc(cmp.placeholders?.variation??'unknown')+
+      ' · Pending image loads: baseline '+esc(cmp.pending?.baseline??'unknown')+
+      ', variation '+esc(cmp.pending?.variation??'unknown')+'</p>'+
+      '<p class="muted">Fingerprints identify image resource paths without including URLs or preview tokens. Empty-source placeholders are not classified as failed image requests. Shared errors require review but are not proof the experiment caused them.</p>'+
       (detail?'<table><thead><tr><th>Classification</th><th>Image fingerprint</th>'+
       '<th>Visibility</th><th>Dimensions</th></tr></thead><tbody>'+
       detail+'</tbody></table>':'')+'</details>';
