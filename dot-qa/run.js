@@ -8,6 +8,7 @@ const { resolveSauceCredentials } = require('./sauce-credentials');
 const { makePackage } = require('./report-package');
 const { compareDomInventories } = require('./dom-comparison');
 const { compareImageEvidence } = require('./image-evidence');
+const { resolveViewports, sessionCount } = require('./viewport-presets');
 
 const project = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
@@ -148,7 +149,7 @@ function main() {
     return;
   }
   if (!argument('--url')) {
-    console.log("Usage: node dot-qa/run.js --url 'YOUR_PREVIEW_URL' --viewports 1366x768,1024x768");
+    console.log("Usage: node dot-qa/run.js --url 'YOUR_PREVIEW_URL' [--preset quick|standard|expanded] [--viewports 1366x768,1024x768]");
     process.exitCode = 1;
     return;
   }
@@ -161,14 +162,10 @@ function main() {
   if (expectedVariation && !expectedExperiment)
     throw new Error('--expect-variation requires --expect-experiment');
   const preview = requirePublicUsaaUrl(argument('--url')).toString();
-  const viewports = (argument('--viewports') || '1366x768')
-    .split(',').map(s => s.trim());
-  if (viewports.length < 1 || viewports.length > 8 ||
-      viewports.some(s => !/^\d{3,4}x\d{3,4}$/.test(s))) throw new Error('Invalid viewport list');
-  for (const viewport of viewports) {
-    const [w,h] = viewport.split('x').map(Number);
-    if (w < 320 || w > 1900 || h < 480 || h > 1080) throw new Error('Unsupported viewport size');
-  }
+  const preset = argument('--preset') || 'quick';
+  const viewports = resolveViewports({preset,viewports:argument('--viewports')});
+  console.log('DOT QA '+preset+' preset: '+viewports.join(', ')+
+    ' / '+sessionCount(viewports,browsers.length)+' planned Sauce sessions');
   const sauce = resolveSauceCredentials();
   const runId = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomBytes(3).toString('hex');
   const root = path.join(project,'qa-results','runs',runId);
