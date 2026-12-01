@@ -385,3 +385,20 @@ USAA's primary QA objective is cross-browser validation of **responsive layouts*
 After confirming exact CSS dimensions on all required browsers, run `--preset quick` for routine smoke testing. Use `standard` for prelaunch or complex releases. The current runner launches a separate baseline+variation pair for every viewport, so these presets cost 24/48/64 Sauce sessions respectively. We should optimize to reuse sessions or reduce browser combinations later if this is too slow.
 
 Install: replace `dot-qa/viewport-presets.js` and `test/operational-qa.test.js`. The `run.js` from the previous operational QA release already understands these profiles; transfer it and `dot-qa/report-package.js` as well if not already installed. Run `node --test test/operational-qa.test.js` before Sauce Labs.
+
+## Narrow-viewport Chromium CDP pilot (December 2026)
+
+Our desktop window resize calibration reaches 768x1024 in four browsers but cannot reach 390x844 in Chrome, Edge or Firefox on Sauce virtual desktops. Safari has completed 390x844. Do not run the Quick preset yet.
+
+For a cost-controlled, isolated **Chrome-only capability test**, transfer these updated files:
+- `dot-qa/run.js` (adds `--browsers` and `--viewport-method`)
+- `dot-qa/wdio-environment.conf.mjs` (filters browser capabilities, enables Sauce `devTools` only when CDP explicitly selected)
+- `test/specs/dot-experiment.test.js` (opt-in Chromium CDP override, exact `innerWidth`/`innerHeight` verification)
+
+From the approved Mac:
+```bash
+node dot-qa/run.js --url 'YOUR_APPROVED_PREVIEW_URL' --viewports 390x844 --browsers chrome --viewport-method cdp
+```
+This uses **two Sauce sessions** (Chrome baseline and variation), not eight. The command may report `VIEWPORT_UNSUPPORTED`: WebdriverIO 8's `browser.cdp` command is not guaranteed to exist in a remote cloud WebDriver session even when Sauce exposes CDP. This is a capability **pilot**, not a claim that remote CDP bridging works. If unavailable, stop and inspect the session capabilities and supported CDP/BiDi transport; do not rerun the same test. This code does not connect directly to Sauce via a new WebSocket or install dependencies.
+
+`--viewport-method auto` continues the original window-resizing approach unchanged for desktop/tablet and Safari. `--viewport-method cdp` is only for Chrome or Microsoft Edge. Do not use it with Firefox or Safari. The browser/viewport report remains conservative: a missing CDP bridge is BLOCKED and never a responsive PASS.
