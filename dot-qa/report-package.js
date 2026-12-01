@@ -49,6 +49,40 @@ function makePackage(runRoot, records, runId, opts = {}) {
 
     }
   }
+  // Fast operational summary: execution health is independent of whether
+  // the complete mandatory QA contract is satisfied.
+  const executionRows=records.map(r=>{
+    const byMode=mode=>{
+      const snap=r[mode]||{};
+      return !snap.page||snap.status==='Blocked'||snap.status==='Not executed'
+        ? 'BLOCKED' : snap.status==='Failed'?'FAIL':'COMPLETED';
+    };
+    const cmp=r.imageComparison||{};
+    return {
+      browser:r.browser,viewport:r.viewport,
+      baseline:byMode('baseline'),variation:byMode('variation'),
+      newBrokenImages:(cmp.variationOnly||[]).length,
+      imageComparison:cmp.status||'NOT_TESTED',
+      domComparison:r.domComparison?.status||'NOT_TESTED',
+      videoEvidence:['baseline','variation'].every(mode=>
+        r[mode]?.videoWalkthrough?.complete===true)
+        ? 'SCROLL_COMPLETED':'NOT_VERIFIED'
+    };
+  });
+  const executionComplete=executionRows.every(x=>
+    x.baseline==='COMPLETED'&&x.variation==='COMPLETED');
+  const newBrokenImageRegressions=executionRows.reduce((n,x)=>n+x.newBrokenImages,0);
+  const operational={
+    executionComplete,
+    experiencesCompleted:executionRows.reduce((n,x)=>
+      n+Number(x.baseline==='COMPLETED')+Number(x.variation==='COMPLETED'),0),
+    experiencesExpected:executionRows.length*2,
+    browserViewportPairs:executionRows.length,
+    newBrokenImageRegressions,
+    rows:executionRows,
+    coverageComplete:summary.passed,
+    verdict:summary.status
+  };
   const payload = {
     schemaVersion:'2.0',
     runId,
@@ -56,6 +90,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     overallStatus:summary.status,
     qaPassed:summary.passed,
     counts:summary.counts,
+    operational,
     requiredCount:summary.requiredCount,
     requiredPassed:summary.requiredPassed,
     cases,
@@ -94,6 +129,11 @@ function makePackage(runRoot, records, runId, opts = {}) {
     schemaVersion:'2.0',
     runId, completedAt:payload.createdAt,
     qaPassed:summary.passed, status:summary.status,
+    executionComplete:operational.executionComplete,
+    experiencesCompleted:operational.experiencesCompleted,
+    experiencesExpected:operational.experiencesExpected,
+    browserViewportPairs:operational.browserViewportPairs,
+    newBrokenImageRegressions:operational.newBrokenImageRegressions,
     checksPassed:summary.counts.PASS,
     checksFailed:summary.counts.FAIL,
     checksReviewRequired:summary.counts.REVIEW_REQUIRED,
@@ -114,6 +154,22 @@ function makePackage(runRoot, records, runId, opts = {}) {
   write('results.json',payload);
   write('sharepoint-result.json',sharepoint);
 
+  const quickRows=executionRows.map(x=>'<tr><td>'+esc(x.browser)+
+    '</td><td>'+esc(x.viewport)+'</td><td>'+esc(x.baseline)+
+    '</td><td>'+esc(x.variation)+'</td><td>'+esc(x.imageComparison)+
+    '</td><td>'+esc(x.videoEvidence)+'</td></tr>').join('');
+  const quickSummary='<section class="qa-overview"><h2>Run at a glance</h2>'+
+    '<p><strong>Browser execution:</strong> '+operational.experiencesCompleted+
+    ' / '+operational.experiencesExpected+' experiences completed'+
+    ' · <strong>New broken image resources in variation:</strong> '+
+    operational.newBrokenImageRegressions+
+    ' · <strong>Mandatory QA:</strong> '+summary.requiredPassed+
+    ' / '+summary.requiredCount+' checks passed</p>'+
+    '<p class="muted">Completion means the automated browser session finished, not that all QA checks passed. This test does not yet certify initial-load errors, all network failures, actual CTA behavior, or Optimizely metrics. Review status remains conservative.</p>'+
+    '<details><summary>Browser and viewport execution overview</summary>'+
+    '<table><thead><tr><th>Browser</th><th>Viewport</th><th>Baseline</th>'+
+    '<th>Variation</th><th>Image comparison</th><th>Video scroll</th>'+
+    '</tr></thead><tbody>'+quickRows+'</tbody></table></details></section>';
   const actionable=summary.findings.filter(x=>x.status!=='NOT_TESTED');
   const deferred=summary.findings.filter(x=>x.status==='NOT_TESTED');
   const byKey=(rows)=>[...rows.reduce((map,x)=>{
@@ -254,6 +310,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     '<p class="muted">Execution '+esc(runId)+' · '+esc(payload.createdAt)+
     ' · '+summary.requiredPassed+' / '+summary.requiredCount+' mandatory checks passed</p>'+
     '<p><strong>Decision rule:</strong> FAIL overrides BLOCKED; BLOCKED overrides REVIEW REQUIRED; only a fully complete mandatory suite can PASS. NOT TESTED is never a pass.</p>'+
+    quickSummary+
     '<h2>Video walkthroughs</h2>'+gallery+
     '<h2>Actionable findings ('+actionable.length+')</h2>'+
     groupedTable(activeGroups,'No actionable findings detected by the implemented checks')+
