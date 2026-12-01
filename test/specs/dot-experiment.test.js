@@ -8,6 +8,9 @@ const { validateVariationIdentity } = require('../../dot-qa/variation-validation
 const { recordPageWalkthrough } = require('../../dot-qa/video-walkthrough');
 const { collectDomInventory } = require('../../dot-qa/dom-inventory');
 const { inspectResponsiveLayout } = require('../../dot-qa/responsive-layout');
+const { startRuntimeMonitor, inspectRuntimeMonitor, classifyRuntime } = require('../../dot-qa/runtime-monitor');
+const { inspectNetworkResources, classifyNetwork } = require('../../dot-qa/network-health');
+const { inspectSafeInteractions, classifySafeInteractions } = require('../../dot-qa/interaction-readiness');
 
 const mode = process.env.DOT_QA_MODE;
 const width = Number(process.env.DOT_QA_WIDTH);
@@ -170,6 +173,12 @@ describe('DOT public-page experiment QA', () => {
       const readiness = await waitForRenderedPage();
       report.checks.renderReady = 'Passed';
       report.readiness = readiness;
+      try {
+        report.runtimeMonitorSetup=await startRuntimeMonitor(browser);
+      } catch(error) {
+        report.notes.push('Runtime monitor could not initialize');
+        report.runtimeMonitorSetup={installed:false};
+      }
       // Preserve evidence before the consent interaction.
       const initial = `${prefix}-before-consent.png`;
       await browser.saveScreenshot(path.join(shots, initial));
@@ -226,6 +235,14 @@ describe('DOT public-page experiment QA', () => {
         report.notes.push('Responsive scan unavailable: '+String(error.message||'Error')
           .replace(/https?:\/\/[^\s"'<>]+/g,'[URL redacted]').slice(0,160));
       }
+      // Phase 4: safe structural interaction scan, no navigation or clicks.
+      try {
+        report.interactionReadiness=await inspectSafeInteractions(browser);
+        report.checks.interactionReadiness=classifySafeInteractions(report.interactionReadiness);
+      } catch (error) {
+        report.checks.interactionReadiness='Needs review';
+        report.notes.push('Interaction readiness scan unavailable');
+      }
       // Screenshot reflects the actual post-consent page, not hidden DOM elements.
       const top = `${prefix}-top.png`;
       await browser.saveScreenshot(path.join(shots, top));
@@ -253,8 +270,24 @@ describe('DOT public-page experiment QA', () => {
         ? 'Passed' : 'Needs review';
       if (!report.videoWalkthrough.complete) report.notes.push(
         'Video walkthrough did not reach document end: '+report.videoWalkthrough.reason);
-      for (const item of ['optimizelyMetrics', 'javascriptErrors',
-        'networkErrors', 'ctaInteractions', 'visualRegression']) {
+      // Passive runtime and resource observations occur after consent and
+      // the walkthrough, allowing time to observe dynamic page behavior.
+      // Initial page-load errors can be missed, so they are not marked PASS.
+      try {
+        report.runtimeDiagnostics=await inspectRuntimeMonitor(browser);
+        report.checks.javascriptErrors=classifyRuntime(report.runtimeDiagnostics);
+      } catch(error) {
+        report.checks.javascriptErrors='Needs review';
+        report.notes.push('Runtime error monitor observation unavailable');
+      }
+      try {
+        report.networkDiagnostics=await inspectNetworkResources(browser);
+        report.checks.networkErrors=classifyNetwork(report.networkDiagnostics);
+      } catch(error) {
+        report.checks.networkErrors='Needs review';
+        report.notes.push('Network status observation unavailable');
+      }
+      for (const item of ['optimizelyMetrics', 'ctaInteractions', 'visualRegression']) {
         report.checks[item] = 'Not tested';
       }
       report.status = ['renderReady','viewport','page','images','overflow','scrolling'].some(k =>
