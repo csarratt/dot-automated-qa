@@ -3,9 +3,9 @@
 // Intentionally use desktop Sauce browser capabilities. A narrow CSS
 // viewport here is NOT a real device or mobile browser validation.
 const PRESETS=Object.freeze({
-  quick:Object.freeze(['1366x768']),
-  standard:Object.freeze(['1366x768','1024x768']),
-  expanded:Object.freeze(['1366x768','1024x768','768x900'])
+  quick:Object.freeze(['1440x900','768x1024','390x844']),
+  standard:Object.freeze(['1440x900','1280x720','1024x768','768x1024','430x932','390x844']),
+  expanded:Object.freeze(['1920x1080','1440x900','1280x720','1024x768','768x1024','430x932','390x844','360x800'])
 });
 function resolveViewports({preset='quick',viewports}={}) {
   if(!Object.hasOwn(PRESETS,preset))
@@ -18,7 +18,7 @@ function resolveViewports({preset='quick',viewports}={}) {
     if(!/^\d{3,4}x\d{3,4}$/.test(value))
       throw new Error('Invalid viewport: '+value);
     const [w,h]=value.split('x').map(Number);
-    if(w<320||w>1900||h<480||h>1080)
+    if(w<320||w>1920||h<480||h>1080)
       throw new Error('Unsupported viewport: '+value);
   }
   return list;
