@@ -61,6 +61,8 @@ function makePackage(runRoot, records, runId, opts = {}) {
     cases,
     findings:summary.findings,
     screenshots:screenshotEvidence,
+    imageComparisons:records.map(r=>({browser:r.browser,viewport:r.viewport,
+      comparison:r.imageComparison||{status:'NOT_TESTED'}})),
     runtimeEvidence:records.flatMap(r=>['baseline','variation'].map(mode=>({
       browser:r.browser,viewport:r.viewport,mode,
       javascript:r[mode]?.runtimeDiagnostics||null,
@@ -151,6 +153,25 @@ function makePackage(runRoot, records, runId, opts = {}) {
     '<th>Experience</th><th>JS errors</th><th>Network status</th>'+
     '<th>Control review candidates</th></tr></thead><tbody>'+runtimeRows+'</tbody></table>'+
     '<p class="muted">This evidence is partial: JS listeners begin after initial navigation, network status visibility varies by browser and origin, and controls are not clicked. Zero observed errors does not establish error-free behavior.</p>';
+  const imageRows=records.map(r=>{
+    const cmp=r.imageComparison||{};
+    const issues=[...(cmp.variationOnly||[]).map(x=>({...x,category:'NEW IN VARIATION'})),
+      ...(cmp.shared||[]).map(x=>({...x,category:'SHARED WITH BASELINE'})),
+      ...(cmp.baselineOnly||[]).map(x=>({...x,category:'BASELINE ONLY'}))];
+    const detail=issues.slice(0,60).map(x=>'<tr><td>'+esc(x.category)+
+      '</td><td>'+esc(x.fingerprint)+'</td><td>'+
+      esc(x.visible?'Visible':'Not visibly rendered')+'</td><td>'+
+      esc(x.width)+' × '+esc(x.height)+'</td></tr>').join('');
+    return '<details><summary>'+esc(r.browser)+' · '+esc(r.viewport)+' · '+
+      esc(cmp.status||'NOT_TESTED')+' · '+esc(cmp.message||'No comparison available')+
+      '</summary><p>Shared: '+(cmp.shared||[]).length+
+      ' · New in variation: '+(cmp.variationOnly||[]).length+
+      ' · Baseline only: '+(cmp.baselineOnly||[]).length+'</p>'+
+      '<p class="muted">Fingerprints identify image resource paths without including URLs or preview tokens. Shared errors require review but are not proof the experiment caused them.</p>'+
+      (detail?'<table><thead><tr><th>Classification</th><th>Image fingerprint</th>'+
+      '<th>Visibility</th><th>Dimensions</th></tr></thead><tbody>'+
+      detail+'</tbody></table>':'')+'</details>';
+  }).join('');
   const comparisons=records.map(r=>{
     const result=r.domComparison||{};
     const counts=result.counts||{};
@@ -232,6 +253,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     '<h2>Video walkthroughs</h2>'+gallery+
     '<h2>Actionable findings ('+actionable.length+')</h2>'+
     groupedTable(activeGroups,'No actionable findings detected by the implemented checks')+
+    '<h2>Broken-image comparison</h2>'+imageRows+
     '<h2>Runtime, network and interaction observations</h2>'+runtimeSummary+
     '<h2>DOM and responsive comparisons</h2>'+comparisons+
     '<details><summary>Coverage not implemented ('+deferred.length+' results)</summary>'+
