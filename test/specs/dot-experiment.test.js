@@ -117,13 +117,40 @@ async function inspect() {
       }
       return { label, destination: sanitize(raw), issue };
     });
+    const images=[...document.images];
+    const broken=images.filter(i=>i.complete && i.naturalWidth===0);
+    const fingerprint=source=>{
+      try{
+        const u=new URL(String(source||''),location.href);
+        const plain=u.origin+u.pathname;
+        let h=2166136261;
+        for(let n=0;n<plain.length;n++)h=Math.imul(h^plain.charCodeAt(n),16777619);
+        return (h>>>0).toString(16);
+      }catch{return null;}
+    };
+    const evidence=broken.slice(0,60).map(i=>{
+      const rect=i.getBoundingClientRect();
+      return {
+        fingerprint:fingerprint(i.currentSrc||i.getAttribute('src')),
+        visible:rect.width>0 && rect.height>0 &&
+          getComputedStyle(i).display!=='none' &&
+          getComputedStyle(i).visibility!=='hidden',
+        width:Math.round(rect.width),height:Math.round(rect.height),
+        // No alt or image URL: either can contain user or preview data.
+        kind:'image'
+      };
+    });
     const doc = document.documentElement;
     return {
       title: document.title.slice(0, 150),
       ready: document.readyState === 'complete',
       hasContent: Boolean(document.body?.innerText.trim()),
       viewport: { width: window.innerWidth, height: window.innerHeight },
-      brokenImageCount: [...document.images].filter(i => i.complete && i.naturalWidth === 0).length,
+      brokenImageCount: broken.length,
+      imageEvidence:{
+        broken:evidence,truncated:broken.length>evidence.length,
+        unidentified:evidence.filter(x=>!x.fingerprint).length
+      },
       horizontalOverflow: Math.max(0, doc.scrollWidth - doc.clientWidth),
       links
     };
@@ -165,11 +192,15 @@ describe('DOT public-page experiment QA', () => {
       report.sauceJobId = typeof browser.sessionId === 'string' &&
         /^[a-f0-9-]{12,128}$/i.test(browser.sessionId)
         ? browser.sessionId : null;
+      report.executionStage = 'navigation';
       await browser.url(target);
+      report.executionStage = 'document-readiness';
       await browser.waitUntil(() => browser.execute(() => document.readyState === 'complete'),
         { timeout: 30000 });
+      report.executionStage = 'viewport-calibration';
       await calibrate();
       report.checks.renderReady = 'Not verified';
+      report.executionStage = 'page-stabilization';
       const readiness = await waitForRenderedPage();
       report.checks.renderReady = 'Passed';
       report.readiness = readiness;
@@ -191,6 +222,7 @@ describe('DOT public-page experiment QA', () => {
       if (report.consent.clicked) {
         await waitForRenderedPage();
       }
+      report.executionStage = 'page-inspection';
       const page = await inspect();
       report.page = page;
       report.optimizely = await inspectOptimizelyState(browser);
@@ -212,7 +244,9 @@ describe('DOT public-page experiment QA', () => {
       report.notes.push('Assignment verification uses Optimizely state. It does not prove that intended DOM changes executed or any metric fired.');
       report.checks.viewport = page.viewport.width === width && page.viewport.height === height ? 'Passed' : 'Failed';
       report.checks.page = page.ready && page.hasContent ? 'Passed' : 'Failed';
-      report.checks.images = page.brokenImageCount ? 'Failed' : 'Passed';
+      // Broken assets are recorded, but only a baseline-versus-variation
+      // comparison can establish whether a regression is experiment-specific.
+      report.checks.images = page.brokenImageCount ? 'Needs review' : 'Passed';
       report.checks.overflow = page.horizontalOverflow > 2 ? 'Failed' : 'Passed';
       report.checks.links = page.links.some(link => link.issue) ? 'Needs review' : 'Passed';
       // Phase 3: capture a bounded public-page inventory and potential
@@ -265,6 +299,7 @@ describe('DOT public-page experiment QA', () => {
       report.checks.scrolling = await scrollCheck();
       // Sauce Labs normally records every desktop session. Give reviewers a
       // controlled visual walk-through, without generating dozens of images.
+      report.executionStage = 'video-walkthrough';
       report.videoWalkthrough = await recordPageWalkthrough(browser);
       report.checks.fullPageCoverage = report.videoWalkthrough.complete
         ? 'Passed' : 'Needs review';
@@ -290,7 +325,7 @@ describe('DOT public-page experiment QA', () => {
       for (const item of ['optimizelyMetrics', 'ctaInteractions', 'visualRegression']) {
         report.checks[item] = 'Not tested';
       }
-      report.status = ['renderReady','viewport','page','images','overflow','scrolling'].some(k =>
+      report.status = ['renderReady','viewport','page','overflow','scrolling'].some(k =>
         report.checks[k] === 'Failed') ? 'Failed' : 'Passed with review';
       if (identity.matched === false && mode === 'variation') {
         report.status = 'Failed';
@@ -308,7 +343,7 @@ describe('DOT public-page experiment QA', () => {
       // command exceptions, session loss and timeouts are inconclusive QA
       // executions, not confirmed website failures.
       const confirmedFailure = report.status === 'Failed' &&
-        (['renderReady','viewport','page','images','overflow','scrolling'].some(k =>
+        (['renderReady','viewport','page','overflow','scrolling'].some(k =>
           report.checks[k] === 'Failed') ||
           (mode === 'variation' && report.variationIdentityMatched === false));
       report.status = confirmedFailure ? 'Failed' : 'Blocked';
@@ -318,6 +353,7 @@ describe('DOT public-page experiment QA', () => {
         if (!report.checks.fullPageCoverage)
           report.checks.fullPageCoverage = 'Blocked';
       }
+      report.notes.push('Interrupted during: '+(report.executionStage||'unknown'));
       report.notes.push(String(error.message || 'Unknown failure')
         .replace(/https?:\/\/[^\s"'<>]+/g, '[URL redacted]').slice(0, 300));
       throw error;
