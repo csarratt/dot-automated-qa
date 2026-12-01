@@ -284,3 +284,31 @@ An automated DOM difference is not proof that intended Optimizely variation chan
 The existing `expectedDomChanges`, `visualRegression`, and other unimplemented mandatory checks stay `NOT_TESTED`; the overall QA status remains `REVIEW_REQUIRED` for a healthy run, unless a confirmed failure or blocked session takes precedence. An advisor or experiment metadata source will ultimately need to specify expected changes to distinguish intentional differences from defects.
 
 Current evidence includes some page text and opaque resource fingerprints. Keep reports within approved USAA environments and **do not use this public-page DOM inventory for authenticated member pages until redaction and data classification are reviewed**. The Box/SharePoint integration is still future work.
+
+## Phase 4: runtime, resource, and safe functional observations (December 2026)
+
+Phase 4 introduces partial, **passive** diagnostics without changing the existing browser matrix, consent, Sauce video capture, DOM comparison, Keychain loading or SharePoint-ready package.
+
+**New:**
+- `dot-qa/runtime-monitor.js` observes `window.error` and `unhandledrejection` after navigation/readiness. **It does not cover JS errors during the initial page load**. A quiet monitor is REVIEW_REQUIRED, never a full JS error PASS.
+- `dot-qa/network-health.js` inspects Resource Timing's `responseStatus` where exposed, records status totals/type only, and does not preserve URLs, tokens or response bodies. CORS/timing and browser support may conceal statuses. This is NOT a replacement for full network interception, and reports REVIEW_REQUIRED rather than PASS.
+- `dot-qa/interaction-readiness.js` checks visible links/buttons for labels, disabled state, pointer-events and placeholder hrefs, without clicking, navigating, submitting, or triggering a tracked event. This is **structural readiness**, not end-to-end CTA verification.
+- `test/phase4.test.js` validates the above coverage rules and report packaging without starting any browser sessions.
+
+**Updated:**
+- `test/specs/dot-experiment.test.js` collects observations in each browser session.
+- `dot-qa/check-registry.js` tracks partial runtime/network checks and the new structural interaction check.
+- `dot-qa/report-package.js` adds the redacted diagnostics to `results.json` and a compact runtime/network/control table to `index.html`.
+
+First run unit tests:
+```bash
+node --test test/phase2.test.js test/phase3.test.js test/phase4.test.js
+```
+Then run **one** known, approved preview at the existing viewport:
+```bash
+node dot-qa/run.js --url 'YOUR_RWWW_PREVIEW_URL' --viewports 1366x768
+```
+
+**Important decision semantics:** Partial JavaScript or network observations do not close the mandatory coverage gaps; they remain REVIEW_REQUIRED. The `ctaInteractions` check remains NOT_TESTED, since we will never automatically click financial-service application or account-changing controls without explicit test definitions, approved non-destructive targets, and validation that interactions are safe. Future work includes browser-supported pre-navigation instrumentation/remote network capture with approved filtering, harmless scripted CTA actions, SPA lifecycle tests, and metric verification.
+
+This is not a full implementation of all Phase 4 checks. No Box or SharePoint upload occurs. Sensitive environments and authenticated member data require a separately approved evidence/redaction strategy.
