@@ -34,14 +34,25 @@ function compareImageEvidence(baseline,variation) {
   }
   const complete=a.truncated!==true && b.truncated!==true &&
     a.unidentified===0 && b.unidentified===0;
+  const placeholders={
+    baseline:a.placeholderCount??(a.placeholders||[]).length,
+    variation:b.placeholderCount??(b.placeholders||[]).length
+  };
+  const pending={
+    baseline:a.pendingCount??(a.pending||[]).length,
+    variation:b.pendingCount??(b.pending||[]).length
+  };
+  const requiresReview=placeholders.baseline>0 || placeholders.variation>0 ||
+    pending.baseline>0 || pending.variation>0;
   return {
     status:!complete?'REVIEW_REQUIRED':
       variationOnly.length?'FAIL':
-      shared.length||baselineOnly.length?'REVIEW_REQUIRED':'PASS',
-    shared,baselineOnly,variationOnly,
+      shared.length||baselineOnly.length||requiresReview?'REVIEW_REQUIRED':'PASS',
+    shared,baselineOnly,variationOnly,placeholders,pending,
     message:variationOnly.length?'New broken images appear in variation':
       shared.length?'Broken image resources also occur in baseline':
       baselineOnly.length?'Broken image resources occur only in baseline':
+      requiresReview?'Image placeholders or unfinished loads need review':
       complete?'No broken image resources observed':'Image diagnostics incomplete'
   };
 }
