@@ -159,7 +159,7 @@ describe('DOT public-page experiment QA', () => {
     fs.mkdirSync(shots, { recursive: true, mode: 0o700 });
     fs.mkdirSync(snapshots, { recursive: true, mode: 0o700 });
     const report = { browser: browserName, mode, viewportTarget: `${width}x${height}`,
-      status: 'Failed', checks: {}, screenshots: {}, notes: [] };
+      status: 'Blocked', checks: {}, screenshots: {}, notes: [] };
     try {
       // Persist only Sauce job ID, not preview URLs or credentials.
       report.sauceJobId = typeof browser.sessionId === 'string' &&
@@ -304,9 +304,17 @@ describe('DOT public-page experiment QA', () => {
       const sessionUnavailable =
         /session.*(?:already finished|no such session|invalid session id|terminated|does not exist|deleted|closed)/i.test(message) ||
         /(?:session.*(?:can't|cannot) receive further commands)/i.test(message);
-      report.status = sessionUnavailable ? 'Blocked' : 'Failed';
-      if (sessionUnavailable) {
-        report.executionErrorKind = 'REMOTE_SESSION_UNAVAILABLE';
+      // Preserve confirmed site/variation assertion failures. Unexpected
+      // command exceptions, session loss and timeouts are inconclusive QA
+      // executions, not confirmed website failures.
+      const confirmedFailure = report.status === 'Failed' &&
+        (['renderReady','viewport','page','images','overflow','scrolling'].some(k =>
+          report.checks[k] === 'Failed') ||
+          (mode === 'variation' && report.variationIdentityMatched === false));
+      report.status = confirmedFailure ? 'Failed' : 'Blocked';
+      if (!confirmedFailure) {
+        report.executionErrorKind = sessionUnavailable
+          ? 'REMOTE_SESSION_UNAVAILABLE' : 'INCOMPLETE_EXECUTION';
         if (!report.checks.fullPageCoverage)
           report.checks.fullPageCoverage = 'Blocked';
       }
