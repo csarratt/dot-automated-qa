@@ -402,3 +402,32 @@ node dot-qa/run.js --url 'YOUR_APPROVED_PREVIEW_URL' --viewports 390x844 --brows
 This uses **two Sauce sessions** (Chrome baseline and variation), not eight. The command may report `VIEWPORT_UNSUPPORTED`: WebdriverIO 8's `browser.cdp` command is not guaranteed to exist in a remote cloud WebDriver session even when Sauce exposes CDP. This is a capability **pilot**, not a claim that remote CDP bridging works. If unavailable, stop and inspect the session capabilities and supported CDP/BiDi transport; do not rerun the same test. This code does not connect directly to Sauce via a new WebSocket or install dependencies.
 
 `--viewport-method auto` continues the original window-resizing approach unchanged for desktop/tablet and Safari. `--viewport-method cdp` is only for Chrome or Microsoft Edge. Do not use it with Firefox or Safari. The browser/viewport report remains conservative: a missing CDP bridge is BLOCKED and never a responsive PASS.
+
+## Approved report handoff (December 2026)
+
+The existing DOT QA run already writes a checksum manifest and self-contained HTML report under `qa-results/runs/<run-id>/package/`. A new independent local handoff script verifies package integrity and offers **explicit, optional** local copies for use with an approved Box Drive synchronized folder. It does not upload through the Box API, confirm cloud synchronization, or write SharePoint list items.
+
+New files:
+- `dot-qa/report-handoff.js`
+- `test/report-handoff.test.js`
+
+To test without external services:
+```bash
+node --test test/report-handoff.test.js
+```
+
+To inspect the latest package (paste the full path printed by your prior run; keep it local):
+```bash
+node dot-qa/report-handoff.js --package '/full/path/to/qa-results/runs/RUN-ID/package'
+```
+
+The default is **DRY_RUN**. It checks each file's length and SHA-256 against `manifest.json`, validates the SharePoint payload is unpublished, and displays a concise, non-sensitive package summary.
+
+**Only after** the destination and report data handling have been approved, a user can copy a package into an existing approved Box Drive folder:
+```bash
+node dot-qa/report-handoff.js --package '/full/path/to/qa-results/runs/RUN-ID/package' --copy-to '/full/path/to/APPROVED-BOX-DRIVE-FOLDER' --confirm-approved-destination
+```
+
+The destination folder must already exist. A new `dot-qa-RUN-ID` child folder is created without overwriting previous data. Copies are verified against the manifest, and partially copied folders are cleaned up on error. The command prints `COPIED_LOCAL_ONLY`: this is **not** evidence of Box cloud sync or successful SharePoint writeback. Do not use the copy option before confirming Box destination permissions, screenshot handling and access controls. Never move live member data to an unauthorized location.
+
+The package includes an existing `sharepoint-result.json` with conservative `qaPassed`, `status`, execution totals, and `sharepointWriteStatus:NOT_ATTEMPTED`. The current build **does not post it**. The next integration milestone requires confirming the existing SharePoint list's column names, its approved Power Automate trigger/permissions, Box report link format, and how the runner's run ID maps to the experiment request record. Preserve existing review/publish segregation.
