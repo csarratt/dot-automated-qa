@@ -312,3 +312,22 @@ node dot-qa/run.js --url 'YOUR_RWWW_PREVIEW_URL' --viewports 1366x768
 **Important decision semantics:** Partial JavaScript or network observations do not close the mandatory coverage gaps; they remain REVIEW_REQUIRED. The `ctaInteractions` check remains NOT_TESTED, since we will never automatically click financial-service application or account-changing controls without explicit test definitions, approved non-destructive targets, and validation that interactions are safe. Future work includes browser-supported pre-navigation instrumentation/remote network capture with approved filtering, harmless scripted CTA actions, SPA lifecycle tests, and metric verification.
 
 This is not a full implementation of all Phase 4 checks. No Box or SharePoint upload occurs. Sensitive environments and authenticated member data require a separately approved evidence/redaction strategy.
+
+## December 2026: image regression diagnosis and Safari readiness evidence
+
+During the Phase 4 pilot, Chrome, Edge and Firefox reported six broken-image elements in *both* baseline and variation, while Safari baseline reported seven and Safari variation was interrupted before image inspection. Matching **counts** are not enough to establish matching **resources** or rule out a variation regression. The first scan was previously marked FAIL whenever any `img` element had `complete === true && naturalWidth === 0`. That conflated pre-existing page issues with newly introduced variation defects.
+
+The current runner now:
+- Stores up to 60 broken-image **opaque resource-path fingerprints**, dimensions and visibility for each experience. It does not store source URLs, query tokens or alt text. Missing/empty sources remain unidentified and do not produce an automatic PASS.
+- Compares the fingerprints per browser and viewport as shared, baseline-only, or variation-only. Shared resources are **REVIEW_REQUIRED**, not a variation regression; a demonstrably new broken image in variation is **FAIL**; missing or truncated comparisons are inconclusive.
+- Adds a **Broken-image comparison** section to `package/index.html` and structured evidence to `package/results.json`.
+- Records `executionStage` in browser snapshots to help distinguish Safari navigation, ready-state wait and later failures. Safari's 30-second ready-state timeout remains a BLOCKED/incomplete execution pending deeper diagnosis; we have not assumed it is an application defect.
+
+**Transfer**: New `dot-qa/image-evidence.js` and `test/image-evidence.test.js`. Updated `test/specs/dot-experiment.test.js`, `dot-qa/run.js`, and `dot-qa/report-package.js`.
+
+**Validate before Sauce:**
+```bash
+node --test test/phase2.test.js test/phase3.test.js test/phase4.test.js test/image-evidence.test.js
+```
+
+Then run one representative experiment at 1366x768 and inspect `package/index.html` for the image comparison. Do not publish to SharePoint or attribute baseline issues to the experiment without reviewing the evidence. The change preserves all original images as diagnostic findings; it does not automatically ignore or repair broken assets. Note that `document.images` is not a comprehensive check for CSS background images and only reflects what had loaded at inspection time.
