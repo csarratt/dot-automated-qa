@@ -11,6 +11,12 @@ if (!base || !Array.isArray(base.capabilities)) {
 }
 const target = requireSupportedUsaaUrl(process.env.DOT_QA_URL);
 const runway = target.hostname === 'rwww.usaa.com';
+const chosen=(process.env.DOT_QA_BROWSERS||'chrome,microsoftedge,firefox,safari').split(',');
+const useCdp=process.env.DOT_QA_VIEWPORT_METHOD==='cdp';
+const nameOf=cap=>String(cap.browserName||'').toLowerCase();
+const selected=base.capabilities.filter(cap=>chosen.includes(nameOf(cap)));
+if(!selected.length || selected.length!==chosen.length)
+  throw new Error('Selected browser capabilities unavailable in existing WDIO configuration');
 
 export const config = {
   ...base,
@@ -18,10 +24,14 @@ export const config = {
   // Mocha's default 60s is too short for an entire Sauce Labs session.
   // This is a per-test timeout; command-specific waits remain bounded.
   mochaOpts: { ...(base.mochaOpts || {}), timeout: 180000 },
-  capabilities: base.capabilities.map(cap => {
+  capabilities: selected.map(cap => {
     const options = { ...(cap['sauce:options'] || {}) };
     // Video evidence is the primary review artifact for this QA runner.
     options.recordVideo = true;
+    // Enable Sauce remote DevTools endpoint only for an explicit Chromium pilot.
+    // Does not grant CDP APIs to WDIO automatically; the test verifies support.
+    if (useCdp && ['chrome','microsoftedge'].includes(nameOf(cap)))
+      options.devTools = true;
     // Keep Sauce Labs session visibility at its existing approved setting.
     delete options.tunnelName;
     delete options.tunnelOwner;
