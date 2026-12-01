@@ -119,40 +119,61 @@ async function inspect() {
       return { label, destination: sanitize(raw), issue };
     });
     const images=[...document.images];
-    const broken=images.filter(i=>i.complete && i.naturalWidth===0);
     const fingerprint=source=>{
       if(!String(source||'').trim())return null;
       try{
-        const u=new URL(String(source||''),location.href);
+        const u=new URL(String(source),location.href);
+        if(!['http:','https:'].includes(u.protocol))return null;
         const plain=u.origin+u.pathname;
         let h=2166136261;
         for(let n=0;n<plain.length;n++)h=Math.imul(h^plain.charCodeAt(n),16777619);
         return (h>>>0).toString(16);
       }catch{return null;}
     };
-    const evidence=broken.slice(0,60).map(i=>{
+    const describe=i=>{
       const rect=i.getBoundingClientRect();
+      const style=getComputedStyle(i);
       return {
         fingerprint:fingerprint(i.currentSrc||i.getAttribute('src')),
         visible:rect.width>0 && rect.height>0 &&
-          getComputedStyle(i).display!=='none' &&
-          getComputedStyle(i).visibility!=='hidden',
+          style.display!=='none' && style.visibility!=='hidden',
         width:Math.round(rect.width),height:Math.round(rect.height),
-        // No alt or image URL: either can contain user or preview data.
+        // Do not store URL, alt text, or other potentially sensitive data.
         kind:'image'
       };
-    });
+    };
+    const failed=[],placeholders=[],pending=[],otherUnidentified=[];
+    for(const img of images){
+      if(img.naturalWidth>0)continue;
+      const raw=String(img.currentSrc||img.getAttribute('src')||'').trim();
+      const declared=String(img.getAttribute('srcset')||'').trim();
+      const src=raw||declared;
+      // An empty source or a srcset awaiting selection is not a failed HTTP request.
+      if(!src){placeholders.push(describe(img));continue;}
+      if(!img.complete){pending.push(describe(img));continue;}
+      const diagnostic=describe(img);
+      if(diagnostic.fingerprint)failed.push(diagnostic);
+      else otherUnidentified.push(diagnostic); // data:, blob:, malformed etc.
+    }
+    const bound=items=>items.slice(0,60);
+    const imageEvidence={
+      broken:bound(failed),placeholders:bound(placeholders),
+      pending:bound(pending),otherUnidentified:bound(otherUnidentified),
+      truncated:[failed,placeholders,pending,otherUnidentified]
+        .some(items=>items.length>60),
+      unidentified:otherUnidentified.length,
+      placeholderCount:placeholders.length,
+      pendingCount:pending.length,
+      failedResourceCount:failed.length
+    };
     const doc = document.documentElement;
     return {
       title: document.title.slice(0, 150),
       ready: document.readyState === 'complete',
       hasContent: Boolean(document.body?.innerText.trim()),
       viewport: { width: window.innerWidth, height: window.innerHeight },
-      brokenImageCount: broken.length,
-      imageEvidence:{
-        broken:evidence,truncated:broken.length>evidence.length,
-        unidentified:evidence.filter(x=>!x.fingerprint).length
-      },
+      brokenImageCount: failed.length,
+      imageEvidence,
       horizontalOverflow: Math.max(0, doc.scrollWidth - doc.clientWidth),
       links
     };
@@ -259,7 +280,10 @@ describe('DOT public-page experiment QA', () => {
       report.checks.page = page.ready && page.hasContent ? 'Passed' : 'Failed';
       // Broken assets are recorded, but only a baseline-versus-variation
       // comparison can establish whether a regression is experiment-specific.
-      report.checks.images = page.brokenImageCount ? 'Needs review' : 'Passed';
+      report.checks.images = page.brokenImageCount ||
+        page.imageEvidence.placeholderCount || page.imageEvidence.pendingCount ||
+        page.imageEvidence.unidentified || page.imageEvidence.truncated
+        ? 'Needs review' : 'Passed';
       report.checks.overflow = page.horizontalOverflow > 2 ? 'Failed' : 'Passed';
       report.checks.links = page.links.some(link => link.issue) ? 'Needs review' : 'Passed';
       // Phase 3: capture a bounded public-page inventory and potential
