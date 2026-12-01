@@ -1,6 +1,7 @@
 // Isolated WDIO 9 compatibility configuration. This file does NOT modify
 // the existing WDIO 8 configuration or its dependencies.
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 const require=createRequire(import.meta.url);
 const path=require('node:path');
 const {config:original}=require('../../wdio.conf.js');
@@ -25,7 +26,7 @@ delete sauce.devTools;
 const platform={...cap,webSocketUrl:true,'sauce:options':sauce};
 const cfg={
   runner:'local',framework:'mocha',reporters:['spec'],logLevel:'error',
-  specs:[path.resolve(import.meta.dirname||path.dirname(new URL(import.meta.url).pathname),'viewport.test.cjs')],
+  specs:[path.resolve(path.dirname(fileURLToPath(import.meta.url)),'viewport.test.cjs')],
   maxInstances:1,capabilities:[platform],
   user:process.env.SAUCE_USERNAME,password:process.env.SAUCE_ACCESS_KEY,
   hostname:original.hostname,port:original.port,path:original.path,
