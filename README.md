@@ -331,3 +331,43 @@ node --test test/phase2.test.js test/phase3.test.js test/phase4.test.js test/ima
 ```
 
 Then run one representative experiment at 1366x768 and inspect `package/index.html` for the image comparison. Do not publish to SharePoint or attribute baseline issues to the experiment without reviewing the evidence. The change preserves all original images as diagnostic findings; it does not automatically ignore or repair broken assets. Note that `document.images` is not a comprehensive check for CSS background images and only reflects what had loaded at inspection time.
+
+## Operational QA release: viewport presets and concise results (December 2026)
+
+The goal is **fast, proactive cross-browser testing**, not a forensic analysis of every harmless image placeholder. The original checks, diagnostic evidence, Sauce video walkthroughs and conservative release-review rules remain intact.
+
+**New file:** `dot-qa/viewport-presets.js`
+**Updated:** `dot-qa/run.js`, `dot-qa/report-package.js`
+**New tests:** `test/operational-qa.test.js`
+
+### Pick one operating mode
+
+- `--preset quick` (default): `1366x768`; 4 browsers × baseline/variation = 8 Sauce sessions.
+- `--preset standard`: `1366x768,1024x768`; 16 Sauce sessions.
+- `--preset expanded`: `1366x768,1024x768,768x900`; 24 Sauce sessions.
+- `--viewports 1366x768,1024x768`: explicit custom override. Requires 1–8 unique viewport sizes within current runner bounds.
+
+All viewport sizes are **CSS viewport sizes on desktop Sauce browser capabilities**, NOT actual tablet/mobile OS/device testing. Narrow desktop viewports can be rejected by browser minimum-window-size constraints; only 1366x768 has been confirmed in the current environment. Any new viewport must be verified before adopting it as routine coverage.
+
+Example:
+```bash
+node dot-qa/run.js --url 'YOUR_APPROVED_PREVIEW_URL' --preset standard
+```
+Preflight unit tests:
+```bash
+node --test test/phase2.test.js test/phase3.test.js test/phase4.test.js test/image-evidence.test.js test/operational-qa.test.js
+```
+
+### Report changes
+
+`package/index.html` now starts with **Run at a glance**:
+- Completed versus expected browser experiences (execution health)
+- Count of confirmed new failed image-resource fingerprints in variation (one detector, not a comprehensive regression count)
+- Mandatory QA coverage
+- Collapsible browser/viewport operational matrix
+
+`package/results.json` includes an `operational` object; `package/sharepoint-result.json` adds `executionComplete`, `experiencesCompleted`, `experiencesExpected`, `browserViewportPairs`, and `newBrokenImageRegressions`. Existing fields are preserved; **no SharePoint posting or Box upload is implemented by this release**.
+
+A browser execution marked COMPLETED means its automation procedure finished; this is not the same as QA PASS. `overallStatus` remains `REVIEW_REQUIRED` while mandatory checks are pending, and existing peer-review/publishing controls remain in force.
+
+**Next priority after testing the standard preset:** approved Box upload and SharePoint link/status writeback, with a production-safe destination and service identity. Do not automatically upload locally captured confidential screenshots or videos before authorization.
