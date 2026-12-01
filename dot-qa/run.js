@@ -7,6 +7,7 @@ const { requirePublicUsaaUrl } = require('./url');
 const { resolveSauceCredentials } = require('./sauce-credentials');
 const { makePackage } = require('./report-package');
 const { compareDomInventories } = require('./dom-comparison');
+const { compareImageEvidence } = require('./image-evidence');
 
 const project = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
@@ -67,6 +68,12 @@ function report(root, viewports, runId) {
     const baseline = snapshot(root, name, 'baseline', viewport);
     const variation = snapshot(root, name, 'variation', viewport);
     const links = difference(baseline, variation);
+    const imageComparison = compareImageEvidence(baseline, variation);
+    // Preserve baseline warnings; only new variation-specific broken images
+    // are a confirmed image regression when both inventories are complete.
+    if (imageComparison.status === 'FAIL') variation.checks.images='Failed';
+    else if (variation.page) variation.checks.images = imageComparison.status === 'PASS'
+      ? 'Passed' : 'Needs review';
     const domComparison = compareDomInventories(
       baseline.domInventory, variation.domInventory);
     // A successful comparison is a PASS for evidence collection only.
@@ -75,7 +82,7 @@ function report(root, viewports, runId) {
     variation.checks.domComparison = domComparison.status === 'COMPARED' &&
       !domComparison.truncated ? 'Passed' : 'Needs review';
     records.push({ browser: name, viewport, baseline, variation,
-      links, domComparison });
+      links, domComparison, imageComparison });
   }
   fs.writeFileSync(path.join(root,'report.json'),
     JSON.stringify({ runId, records }, null, 2), { mode: 0o600 });
