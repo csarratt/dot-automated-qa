@@ -61,6 +61,12 @@ function makePackage(runRoot, records, runId, opts = {}) {
     cases,
     findings:summary.findings,
     screenshots:screenshotEvidence,
+    runtimeEvidence:records.flatMap(r=>['baseline','variation'].map(mode=>({
+      browser:r.browser,viewport:r.viewport,mode,
+      javascript:r[mode]?.runtimeDiagnostics||null,
+      network:r[mode]?.networkDiagnostics||null,
+      interactionReadiness:r[mode]?.interactionReadiness||null
+    }))),
     domComparisons:records.map(r=>({
       browser:r.browser,viewport:r.viewport,
       comparison:r.domComparison||{status:'NOT_TESTED'}
@@ -78,7 +84,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     warnings:[
       'No external publication or member-data approval is implied by this local package.',
       'Screenshots and Sauce Labs session videos may contain confidential information; review access and handling before publishing.',
-      'The expected variation DOM, metrics, runtime and visual-regression checks are not implemented.',
+      'Expected variation DOM and metric validation, full browser runtime/network coverage, CTA interaction execution, and visual regression are not yet implemented.',
       'PASS means all applicable required checks completed and passed, not authorization to publish.'
     ]
   };
@@ -128,6 +134,23 @@ function makePackage(runRoot, records, runId, opts = {}) {
     '<th>Severity</th><th>Check</th><th>Occurrences</th><th>Examples</th></tr>'+
     '</thead><tbody>'+(groupRows(groups)||'<tr><td colspan="5">'+esc(empty)+
     '</td></tr>')+'</tbody></table>';
+  const runtimeRows=records.flatMap(r=>['baseline','variation'].map(mode=>{
+    const snap=r[mode]||{};
+    const js=snap.runtimeDiagnostics||{};
+    const net=snap.networkDiagnostics||{};
+    const ctrl=snap.interactionReadiness||{};
+    return '<tr><td>'+esc(r.browser)+'</td><td>'+esc(r.viewport)+'</td>'+
+      '<td>'+esc(mode)+'</td>'+
+      '<td>'+esc((js.javascriptErrors||[]).length+(js.unhandledRejections||[]).length)+
+      ' observed (post-load only)</td>'+
+      '<td>'+esc(net.failedStatuses??'Not observed')+' reported failures / '+
+      esc(net.unobservableStatuses??'unknown')+' unknown statuses</td>'+
+      '<td>'+esc(ctrl.needsReview??'unknown')+' candidates</td></tr>';
+  })).join('');
+  const runtimeSummary='<table><thead><tr><th>Browser</th><th>Viewport</th>'+
+    '<th>Experience</th><th>JS errors</th><th>Network status</th>'+
+    '<th>Control review candidates</th></tr></thead><tbody>'+runtimeRows+'</tbody></table>'+
+    '<p class="muted">This evidence is partial: JS listeners begin after initial navigation, network status visibility varies by browser and origin, and controls are not clicked. Zero observed errors does not establish error-free behavior.</p>';
   const comparisons=records.map(r=>{
     const result=r.domComparison||{};
     const counts=result.counts||{};
@@ -209,6 +232,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     '<h2>Video walkthroughs</h2>'+gallery+
     '<h2>Actionable findings ('+actionable.length+')</h2>'+
     groupedTable(activeGroups,'No actionable findings detected by the implemented checks')+
+    '<h2>Runtime, network and interaction observations</h2>'+runtimeSummary+
     '<h2>DOM and responsive comparisons</h2>'+comparisons+
     '<details><summary>Coverage not implemented ('+deferred.length+' results)</summary>'+
     '<p class="muted">These are required checks awaiting future implementation, not newly discovered website defects. They prevent an overall PASS.</p>'+
