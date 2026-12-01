@@ -18,7 +18,16 @@ const argument = name => {
 };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-const browsers = ['chrome','microsoftedge','firefox','safari'];
+const allBrowsers = ['chrome','microsoftedge','firefox','safari'];
+function selectedBrowsers(value) {
+  if (value === undefined) return [...allBrowsers];
+  const selected=String(value).split(',').map(v=>v.trim().toLowerCase());
+  if (!selected.length || selected.some(v=>!allBrowsers.includes(v)) ||
+      new Set(selected).size !== selected.length)
+    throw new Error('Use unique browser names from: '+allBrowsers.join(','));
+  return selected;
+}
+const browsers = selectedBrowsers(argument('--browsers'));
 
 function snapshot(root, name, mode, viewport) {
   const file = path.join(root, 'snapshots', `${name}-${mode}-${viewport}.json`);
@@ -149,7 +158,7 @@ function main() {
     return;
   }
   if (!argument('--url')) {
-    console.log("Usage: node dot-qa/run.js --url 'YOUR_PREVIEW_URL' [--preset quick|standard|expanded] [--viewports 1366x768,1024x768]");
+    console.log("Usage: node dot-qa/run.js --url 'YOUR_PREVIEW_URL' [--preset quick|standard|expanded] [--viewports 390x844] [--browsers chrome,microsoftedge,firefox,safari] [--viewport-method auto|resize|cdp]");
     process.exitCode = 1;
     return;
   }
@@ -163,6 +172,9 @@ function main() {
     throw new Error('--expect-variation requires --expect-experiment');
   const preview = requirePublicUsaaUrl(argument('--url')).toString();
   const preset = argument('--preset') || 'quick';
+  const viewportMethod = argument('--viewport-method') || 'auto';
+  if (!['auto','resize','cdp'].includes(viewportMethod))
+    throw new Error('Viewport method must be auto, resize or cdp');
   const viewports = resolveViewports({preset,viewports:argument('--viewports')});
   console.log('DOT QA '+preset+' preset: '+viewports.join(', ')+
     ' / '+sessionCount(viewports,browsers.length)+' planned Sauce sessions');
@@ -182,6 +194,7 @@ function main() {
       env: { ...process.env, SAUCE_USERNAME: sauce.username,
         SAUCE_ACCESS_KEY: sauce.accessKey, DOT_QA_URL: preview, DOT_QA_MODE: mode,
         DOT_QA_WIDTH: w, DOT_QA_HEIGHT: h, DOT_QA_OUTPUT: root,
+        DOT_QA_BROWSERS: browsers.join(','), DOT_QA_VIEWPORT_METHOD: viewportMethod,
         DOT_QA_EXPECT_EXPERIMENT: expectedExperiment || '',
         DOT_QA_EXPECT_VARIATION: expectedVariation || '' },
       stdio: 'inherit', timeout: 420000
