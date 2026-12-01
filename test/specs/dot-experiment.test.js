@@ -27,7 +27,34 @@ function redactedDestination(raw) {
   }
 }
 
+async function calibrateChromiumCdp() {
+  const name=String(browser.capabilities.browserName||'').toLowerCase();
+  if(!['chrome','microsoftedge'].includes(name))
+    throw new Error('VIEWPORT_UNSUPPORTED: CDP pilot applies only to Chrome and Edge');
+  // WDIO 8 does not universally expose this method for cloud WebDriver sessions.
+  // Do not pretend resizing succeeded if the CDP bridge is unavailable.
+  if(typeof browser.cdp!=='function')
+    throw new Error('VIEWPORT_UNSUPPORTED: remote CDP command bridge unavailable in this WebdriverIO session');
+  try {
+    await browser.cdp('Emulation','setDeviceMetricsOverride',{
+      width,height,deviceScaleFactor:1,mobile:false
+    });
+  } catch (error) {
+    throw new Error('VIEWPORT_UNSUPPORTED: remote CDP viewport override was rejected ('+
+      String(error.name||'command error').slice(0,60)+')');
+  }
+  const actual=await browser.execute(()=>({
+    width:window.innerWidth,height:window.innerHeight
+  }));
+  if(actual.width!==width||actual.height!==height)
+    throw new Error('VIEWPORT_UNSUPPORTED: CDP requested '+width+'x'+height+
+      ', observed '+actual.width+'x'+actual.height);
+  return actual;
+}
+
 async function calibrate() {
+  const method=process.env.DOT_QA_VIEWPORT_METHOD||'auto';
+  if(method==='cdp') return calibrateChromiumCdp();
   let outerWidth = width, outerHeight = height;
   let last = null;
   let stagnant = 0;
@@ -239,7 +266,8 @@ describe('DOT public-page experiment QA', () => {
         { timeout: 30000, timeoutMsg:'Document body not available within 30 seconds' }
       );
       report.executionStage = 'viewport-calibration';
-      await calibrate();
+      report.viewportMethod=process.env.DOT_QA_VIEWPORT_METHOD||'auto';
+      report.viewportActual=await calibrate();
       report.checks.renderReady = 'Not verified';
       report.executionStage = 'page-stabilization';
       const readiness = await waitForRenderedPage();
