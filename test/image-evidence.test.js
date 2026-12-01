@@ -57,3 +57,26 @@ test('report packages safe image fingerprints and labels',()=>{
     assert.equal(results.qaPassed,false);
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('empty-source placeholders are review findings, not broken resources',()=>{
+  const baseline=evidence([]);
+  const variation=evidence([]);
+  baseline.page.imageEvidence.placeholders=Array.from({length:6},
+    ()=>({fingerprint:null,visible:true,width:72,height:72}));
+  baseline.page.imageEvidence.placeholderCount=6;
+  variation.page.imageEvidence.placeholders=[...baseline.page.imageEvidence.placeholders];
+  variation.page.imageEvidence.placeholderCount=6;
+  const cmp=compareImageEvidence(baseline,variation);
+  assert.equal(cmp.status,'REVIEW_REQUIRED');
+  assert.equal(cmp.shared.length,0);
+  assert.equal(cmp.variationOnly.length,0);
+  assert.deepEqual(cmp.placeholders,{baseline:6,variation:6});
+});
+test('pending image sources prevent an unsupported image PASS',()=>{
+  const baseline=evidence([]);
+  const variation=evidence([]);
+  variation.page.imageEvidence.pendingCount=2;
+  const cmp=compareImageEvidence(baseline,variation);
+  assert.equal(cmp.status,'REVIEW_REQUIRED');
+  assert.equal(cmp.pending.variation,2);
+});
