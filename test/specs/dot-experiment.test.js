@@ -120,6 +120,7 @@ async function inspect() {
     const images=[...document.images];
     const broken=images.filter(i=>i.complete && i.naturalWidth===0);
     const fingerprint=source=>{
+      if(!String(source||'').trim())return null;
       try{
         const u=new URL(String(source||''),location.href);
         const plain=u.origin+u.pathname;
