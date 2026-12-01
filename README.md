@@ -431,3 +431,34 @@ node dot-qa/report-handoff.js --package '/full/path/to/qa-results/runs/RUN-ID/pa
 The destination folder must already exist. A new `dot-qa-RUN-ID` child folder is created without overwriting previous data. Copies are verified against the manifest, and partially copied folders are cleaned up on error. The command prints `COPIED_LOCAL_ONLY`: this is **not** evidence of Box cloud sync or successful SharePoint writeback. Do not use the copy option before confirming Box destination permissions, screenshot handling and access controls. Never move live member data to an unauthorized location.
 
 The package includes an existing `sharepoint-result.json` with conservative `qaPassed`, `status`, execution totals, and `sharepointWriteStatus:NOT_ATTEMPTED`. The current build **does not post it**. The next integration milestone requires confirming the existing SharePoint list's column names, its approved Power Automate trigger/permissions, Box report link format, and how the runner's run ID maps to the experiment request record. Preserve existing review/publish segregation.
+
+## Mobile-width coverage using Sauce Labs virtual browsers (December 2026)
+
+The desktop resize method cannot reach a 390px CSS viewport on all Sauce desktop browsers. USAA's Sauce Labs account has iOS/Android browser testing available. Before any more viewport emulation or WebdriverIO upgrade, run a **separate virtual-mobile pilot** using the already installed WDIO 8 dependencies.
+
+New:
+- `dot-qa/mobile-pilot-capabilities.js`
+- `dot-qa/wdio-mobile-pilot.conf.mjs`
+- `dot-qa/run-mobile-pilot.js`
+- `test/specs/dot-mobile-viewport-pilot.test.js`
+- `test/mobile-pilot.test.js`
+
+This pilot keeps the production desktop runner, desktop Sauce capability matrix, report format and peer-review rules unchanged. It does **not** use `setWindowSize`, `browser.cdp`, or WebdriverIO 9. It uses Sauce Labs virtual-device Appium mobile-web capabilities (iOS Safari or Android Chrome) and measures `window.innerWidth`, `window.innerHeight` and horizontal overflow. It does not require **exactly 390px**: actual mobile CSS width depends on the selected simulator/emulator, browser and page viewport settings.
+
+1. Obtain **exact** iOS/Android virtual device names and OS versions from the Sauce Labs Platform Configurator, with Appium, Web Testing and Virtual Device selected. Do not guess supported names or copy a real-device capability into a virtual-device run.
+2. Run the local unit test:
+```bash
+node --test test/mobile-pilot.test.js
+```
+3. Run the iOS pilot from the project root, replacing placeholders with approved Configurator values:
+```bash
+node dot-qa/run-mobile-pilot.js --platform ios --device-name 'EXACT_IOS_SIMULATOR_NAME' --os-version 'IOS_VERSION' --url 'YOUR_APPROVED_RWWW_PREVIEW_URL'
+```
+4. After iOS works, try Android with its own exact Configurator name/version:
+```bash
+node dot-qa/run-mobile-pilot.js --platform android --device-name 'EXACT_ANDROID_EMULATOR_NAME' --os-version 'ANDROID_VERSION' --url 'YOUR_APPROVED_RWWW_PREVIEW_URL'
+```
+
+Each platform pilot requests **two Sauce sessions** (baseline then variation). The selected virtual device's native CSS viewport is logged without storing or printing the preview URL from test code. Sauce/WebDriver logs can still contain private parameters, so keep logs and recordings internal. The staging tunnel name/owner used by the existing desktop runner is selected for rwww, but virtual device connectivity to that tunnel is **not yet verified**.
+
+A completed pilot proves only that Sauce opened the mobile browser, the page displayed main content and the viewport evidence was captured. **It does not prove the correct Optimizely variation was applied, the full QA suite passed, or the Box/SharePoint handoff completed.** Next implementation after both pilots succeed is integrating mobile-specific snapshots and baselines with the existing report, without assuming desktop window sizing.
