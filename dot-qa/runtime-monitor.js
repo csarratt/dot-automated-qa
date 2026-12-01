@@ -6,21 +6,17 @@ async function startRuntimeMonitor(browser) {
   return browser.execute(() => {
     if (!window.__dotQaRuntimeV1) {
       const state={errors:[],rejections:[],startedAt:performance.now()};
-      const sanitize=error => {
-        const text=String(error||'').replace(/https?:\/\/[^\s"'<>]+/g,'[URL redacted]');
-        return text.slice(0,180);
-      };
       window.addEventListener('error',event=>{
         // Resource load errors are captured separately via Performance API.
         if (event.target && event.target !== window) return;
         if(state.errors.length<25) state.errors.push({
-          type:'window-error',message:sanitize(event.message||'Script error')
+          type:'window-error',message:'Window JavaScript error observed (details withheld)'
         });
       },true);
       window.addEventListener('unhandledrejection',event=>{
         if(state.rejections.length<25)state.rejections.push({
           type:'unhandled-rejection',
-          message:sanitize(event.reason?.message||event.reason||'Promise rejection')
+          message:'Unhandled promise rejection observed (details withheld)'
         });
       });
       Object.defineProperty(window,'__dotQaRuntimeV1',{
