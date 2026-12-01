@@ -71,6 +71,7 @@ async function waitForRenderedPage() {
         /^(loading|please wait)(\.{0,3})?$/i.test(bodyText.slice(0, 50));
       return {
         complete: document.readyState === 'complete',
+        domReady: ['interactive','complete'].includes(document.readyState),
         hasHeading: headings.length > 0,
         hasMainContent: bodyText.length > 120,
         loading: loadingLabels.length > 0 || loaderOnly,
@@ -79,7 +80,7 @@ async function waitForRenderedPage() {
           document.documentElement.scrollHeight, bodyText.length].join(':')
       };
     });
-    const ready = last.complete && last.hasHeading &&
+    const ready = last.domReady && last.hasHeading &&
       last.hasMainContent && !last.loading;
     consecutive = ready && last.signature === previous ? consecutive + 1 : 0;
     previous = last.signature;
@@ -196,8 +197,17 @@ describe('DOT public-page experiment QA', () => {
       report.executionStage = 'navigation';
       await browser.url(target);
       report.executionStage = 'document-readiness';
-      await browser.waitUntil(() => browser.execute(() => document.readyState === 'complete'),
-        { timeout: 30000 });
+      // Some Safari sessions remain "interactive" when a third-party
+      // resource never finishes. Allow DOM availability here; the separate
+      // visible-content/loading/stability gate still determines readiness.
+      report.documentReadiness = await browser.waitUntil(
+        () => browser.execute(() => ({
+          state:document.readyState,
+          hasBody:!!document.body
+        })).then(result => !!result.hasBody &&
+          ['interactive','complete'].includes(result.state)),
+        { timeout: 30000, timeoutMsg:'Document body not available within 30 seconds' }
+      );
       report.executionStage = 'viewport-calibration';
       await calibrate();
       report.checks.renderReady = 'Not verified';
@@ -205,6 +215,8 @@ describe('DOT public-page experiment QA', () => {
       const readiness = await waitForRenderedPage();
       report.checks.renderReady = 'Passed';
       report.readiness = readiness;
+      if (!readiness.complete) report.notes.push(
+        'Document remained interactive; rendered content passed stability checks but some resources may still be loading');
       try {
         report.runtimeMonitorSetup=await startRuntimeMonitor(browser);
       } catch(error) {
