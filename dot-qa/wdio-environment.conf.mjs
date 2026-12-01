@@ -14,6 +14,10 @@ const runway = target.hostname === 'rwww.usaa.com';
 
 export const config = {
   ...base,
+  // Phase 4 adds additional remote commands to the existing full-page video.
+  // Mocha's default 60s is too short for an entire Sauce Labs session.
+  // This is a per-test timeout; command-specific waits remain bounded.
+  mochaOpts: { ...(base.mochaOpts || {}), timeout: 180000 },
   capabilities: base.capabilities.map(cap => {
     const options = { ...(cap['sauce:options'] || {}) };
     // Video evidence is the primary review artifact for this QA runner.
