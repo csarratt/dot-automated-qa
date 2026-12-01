@@ -371,3 +371,17 @@ node --test test/phase2.test.js test/phase3.test.js test/phase4.test.js test/ima
 A browser execution marked COMPLETED means its automation procedure finished; this is not the same as QA PASS. `overallStatus` remains `REVIEW_REQUIRED` while mandatory checks are pending, and existing peer-review/publishing controls remain in force.
 
 **Next priority after testing the standard preset:** approved Box upload and SharePoint link/status writeback, with a production-safe destination and service identity. Do not automatically upload locally captured confidential screenshots or videos before authorization.
+
+## Responsive-first viewport presets (December 2026, supersedes earlier presets)
+
+USAA's primary QA objective is cross-browser validation of **responsive layouts**. Device-lab testing is not required for this rollout. Viewport profiles now cover familiar desktop, tablet-width and phone-width breakpoints using the existing four desktop browsers.
+
+- `quick`: 1440x900, 768x1024, 390x844 (24 Sauce sessions, baseline+variation).
+- `standard`: 1440x900, 1280x720, 1024x768, 768x1024, 430x932, 390x844 (48 sessions).
+- `expanded`: 1920x1080, 1440x900, 1280x720, 1024x768, 768x1024, 430x932, 390x844, 360x800 (64 sessions).
+
+**Do not start with a preset.** Verify narrow CSS viewport calibration first using the existing runner with `--viewports 390x844` (8 remote sessions). Then check `768x1024`. Desktop remote browsers can enforce minimum window sizes, which may prevent true CSS widths under ~500 px. The runner currently marks viewport mismatches as failures, and this is **not a website defect**. An authorized browser-emulation approach might be necessary for narrow widths; validate capabilities and browser behavior before treating those sessions as responsive coverage. Real mobile touch/browser-engine behavior is out of scope.
+
+After confirming exact CSS dimensions on all required browsers, run `--preset quick` for routine smoke testing. Use `standard` for prelaunch or complex releases. The current runner launches a separate baseline+variation pair for every viewport, so these presets cost 24/48/64 Sauce sessions respectively. We should optimize to reuse sessions or reduce browser combinations later if this is too slow.
+
+Install: replace `dot-qa/viewport-presets.js` and `test/operational-qa.test.js`. The `run.js` from the previous operational QA release already understands these profiles; transfer it and `dot-qa/report-package.js` as well if not already installed. Run `node --test test/operational-qa.test.js` before Sauce Labs.
