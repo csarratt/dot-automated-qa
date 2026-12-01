@@ -29,16 +29,33 @@ function redactedDestination(raw) {
 
 async function calibrate() {
   let outerWidth = width, outerHeight = height;
+  let last = null;
+  let stagnant = 0;
   for (let attempt = 0; attempt < 6; attempt++) {
+    // When a desktop browser enforces a minimum window width, repeatedly
+    // subtracting the mismatch can produce a negative WebDriver dimension.
+    // Treat this as unavailable viewport coverage, not a website regression.
+    if (!Number.isInteger(outerWidth) || !Number.isInteger(outerHeight) ||
+        outerWidth < 1 || outerHeight < 1) {
+      throw new Error('VIEWPORT_UNSUPPORTED: requested '+width+'x'+height+
+        ', observed '+(last ? last.width+'x'+last.height : 'unknown')+
+        '; browser window minimum prevented calibration');
+    }
     await browser.setWindowSize(outerWidth, outerHeight);
     const viewport = await browser.execute(() => ({
       width: window.innerWidth, height: window.innerHeight
     }));
     if (viewport.width === width && viewport.height === height) return viewport;
+    stagnant = last && last.width === viewport.width &&
+      last.height === viewport.height ? stagnant + 1 : 0;
+    last = viewport;
+    if (stagnant >= 2) break;
     outerWidth += width - viewport.width;
     outerHeight += height - viewport.height;
   }
-  throw new Error('Could not calibrate CSS viewport');
+  throw new Error('VIEWPORT_UNSUPPORTED: requested '+width+'x'+height+
+    ', observed '+(last ? last.width+'x'+last.height : 'unknown')+
+    '; cannot reach exact CSS viewport using desktop window resizing');
 }
 
 async function waitForRenderedPage() {
@@ -373,6 +390,7 @@ describe('DOT public-page experiment QA', () => {
       // Remote-session termination is an infrastructure interruption, not
       // evidence that the website or experiment failed a QA assertion.
       const message = String(error.message || 'Unknown failure');
+      const viewportUnsupported = /^VIEWPORT_UNSUPPORTED:/.test(message);
       const sessionUnavailable =
         /session.*(?:already finished|no such session|invalid session id|terminated|does not exist|deleted|closed)/i.test(message) ||
         /(?:session.*(?:can't|cannot) receive further commands)/i.test(message);
@@ -385,8 +403,8 @@ describe('DOT public-page experiment QA', () => {
           (mode === 'variation' && report.variationIdentityMatched === false));
       report.status = confirmedFailure ? 'Failed' : 'Blocked';
       if (!confirmedFailure) {
-        report.executionErrorKind = sessionUnavailable
-          ? 'REMOTE_SESSION_UNAVAILABLE' : 'INCOMPLETE_EXECUTION';
+        report.executionErrorKind = viewportUnsupported ? 'VIEWPORT_UNSUPPORTED'
+          : sessionUnavailable ? 'REMOTE_SESSION_UNAVAILABLE' : 'INCOMPLETE_EXECUTION';
         if (!report.checks.fullPageCoverage)
           report.checks.fullPageCoverage = 'Blocked';
       }
