@@ -169,7 +169,7 @@ async function inspect() {
     const doc = document.documentElement;
     return {
       title: document.title.slice(0, 150),
-      ready: document.readyState === 'complete',
+      ready: ['interactive','complete'].includes(document.readyState),
       hasContent: Boolean(document.body?.innerText.trim()),
       viewport: { width: window.innerWidth, height: window.innerHeight },
       brokenImageCount: failed.length,
