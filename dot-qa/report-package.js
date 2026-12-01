@@ -66,7 +66,9 @@ function makePackage(runRoot, records, runId, opts = {}) {
       domComparison:r.domComparison?.status||'NOT_TESTED',
       videoEvidence:['baseline','variation'].every(mode=>
         r[mode]?.videoWalkthrough?.complete===true)
-        ? 'SCROLL_COMPLETED':'NOT_VERIFIED'
+        ? 'SCROLL_COMPLETED':'NOT_VERIFIED',
+      viewportUnsupported:['baseline','variation'].some(mode=>
+        r[mode]?.executionErrorKind==='VIEWPORT_UNSUPPORTED')
     };
   });
   const executionComplete=executionRows.every(x=>
@@ -165,10 +167,11 @@ function makePackage(runRoot, records, runId, opts = {}) {
     operational.newBrokenImageRegressions+
     ' · <strong>Mandatory QA:</strong> '+summary.requiredPassed+
     ' / '+summary.requiredCount+' checks passed</p>'+
-    '<p class="muted">Completion means the automated browser session finished, not that all QA checks passed. This test does not yet certify initial-load errors, all network failures, actual CTA behavior, or Optimizely metrics. Review status remains conservative.</p>'+
+    '<p class="muted">Completion means the automated browser session finished, not that all QA checks passed. VIEWPORT UNSUPPORTED means desktop window resizing could not achieve the requested CSS size; it is not a website defect. This test does not yet certify initial-load errors, all network failures, actual CTA behavior, or Optimizely metrics. Review status remains conservative.</p>'+
     '<details><summary>Browser and viewport execution overview</summary>'+
     '<table><thead><tr><th>Browser</th><th>Viewport</th><th>Baseline</th>'+
     '<th>Variation</th><th>Image comparison</th><th>Video scroll</th>'+
+    '<th>Execution note</th>'+
     '</tr></thead><tbody>'+quickRows+'</tbody></table></details></section>';
   const actionable=summary.findings.filter(x=>x.status!=='NOT_TESTED');
   const deferred=summary.findings.filter(x=>x.status==='NOT_TESTED');
