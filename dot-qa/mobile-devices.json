@@ -18,7 +18,8 @@
     "current": {
       "ios": {
         "deviceName": "iPhone Instant Simulator",
-        "platformVersion": "current_major"
+        "platformVersion": "current_major",
+        "armRequired": true
       },
       "android": {
         "deviceName": "Google ARM Medium Phone Emulator",
