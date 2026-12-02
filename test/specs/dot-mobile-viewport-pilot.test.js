@@ -28,7 +28,7 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
       };
     });
     console.log('Mobile viewport evidence '+JSON.stringify({
-      mode,platform:process.env.DOT_QA_MOBILE_PLATFORM,...evidence
+      mode,platform:process.env.DOT_QA_MOBILE_PLATFORM,deviceType:process.env.DOT_QA_DEVICE_TYPE||'phone',...evidence
     }));
     if(!evidence.viewport.width||!evidence.viewport.height||
         !evidence.hasVisibleHeading||!evidence.hasBodyText)
