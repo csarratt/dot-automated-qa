@@ -7,7 +7,7 @@ function validateVariationIdentity(state, mode, expectedExperimentId, expectedVa
     status: 'Not applicable (Optimizely disabled baseline)',
     matched: null
   };
-  if (!state || state.stateReadError || !state.sdkAvailable) {
+  if (!state || state.stateReadError || !state.sdkAvailable || state.stateAvailable===false || (state.experimentStateApi===false && state.campaignStateApi===false)) {
     return { status: 'Unconfirmed (Optimizely state unavailable)', matched: false };
   }
   const records = [
