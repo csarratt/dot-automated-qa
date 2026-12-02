@@ -160,3 +160,26 @@ test('request adapter preserves blocked result and refuses duplicate request',()
     assert.throws(()=>executeRequest({request,workDir:dir,launch:()=>({status:0})}));
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('legacy bridge requires explicit full coverage and approval',()=>{
+  const {normalize}=require('../dot-qa/legacy-request-bridge');
+  const raw={requestId:42,experimentName:'Example',browserCoverage:'Full Responsive',previewUrl:'https://www.usaa.com/example',approved:true,spa:false,authenticated:false,accessibility:false};
+  assert.equal(normalize(raw,'42').requestId,'42');
+  assert.throws(()=>normalize({...raw,browserCoverage:'Desktop Standard'},'42'));
+  assert.throws(()=>normalize({...raw,approved:undefined},'42'));
+});
+test('legacy bridge preserves review verdict and prevents duplicate execution',()=>{
+  const {bridge}=require('../dot-qa/legacy-request-bridge');
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'dot-bridge-'));
+  try{
+    const stateFolder=path.join(root,'state'),requestFolder=path.join(root,'requests'),workDir=path.join(root,'work');
+    for(const p of [stateFolder,requestFolder,workDir])fs.mkdirSync(p);
+    fs.writeFileSync(path.join(stateFolder,'42.json'),JSON.stringify({requestId:42,status:'Pending'}));
+    fs.writeFileSync(path.join(requestFolder,'qa-request-42.json'),JSON.stringify({requestId:42,experimentName:'Example',browserCoverage:'Full Responsive',previewUrl:'https://www.usaa.com/example',approved:true,spa:false,authenticated:false,accessibility:false}));
+    const options={id:'42',stateFolder,requestFolder,workDir,execute:()=>{fs.mkdirSync(path.join(workDir,'42'));return {requestId:'42',status:'REVIEW_REQUIRED',qaPassed:false,executionStatus:'COMPLETED',publicationStatus:'NOT_PUBLISHED'};}};
+    const result=bridge(options);
+    assert.equal(result.status,'Completed');assert.equal(result.qaStatus,'REVIEW_REQUIRED');assert.equal(result.qaPassed,false);
+    assert.equal(result.sharepointWriteStatus,'NOT_ATTEMPTED');assert.throws(()=>bridge(options));
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
