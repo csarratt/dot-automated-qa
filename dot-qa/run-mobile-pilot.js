@@ -12,9 +12,10 @@ function main(){
   const platform=arg('--platform'),rawUrl=arg('--url');
   const profileName=arg('--profile')||'verified';
   const deviceType=arg('--device-type')||'phone';
+  const fullQa=argv.includes('--full-qa');
   if(argv.includes('--device-type')&&!arg('--device-type')) throw new Error('Missing device type');
   if(!platform||!rawUrl)
-    throw new Error('Usage: node dot-qa/run-mobile-pilot.js --platform ios|android --profile verified|current [--device-type phone|tablet] --url "APPROVED_PREVIEW_URL"');
+    throw new Error('Usage: node dot-qa/run-mobile-pilot.js --platform ios|android --profile verified|current [--device-type phone|tablet] [--full-qa] --url "APPROVED_PREVIEW_URL"');
   if(argv.includes('--device-name')||argv.includes('--os-version'))
     throw new Error('Device selections now come from dot-qa/mobile-devices.json');
   const choice=getProfile({platform,profile:profileName,deviceType});
@@ -31,16 +32,21 @@ function main(){
   console.log('Using WDIO config: '+configFile);
   console.log('Selected '+platform+' '+deviceType+' '+profileName+' profile: '+deviceName+' / OS '+version+' / Appium '+(appiumVersion||'automatic'));
   const creds=resolveSauceCredentials();
+  const root=path.join(project,'qa-results','mobile-runs');
+  if(fullQa) fs.mkdirSync(root,{recursive:true,mode:0o700});
+  const output=fullQa?fs.mkdtempSync(path.join(root,platform+'-'+deviceType+'-')):'';
+  if(fullQa) console.log('Local mobile QA evidence: '+output);
   let failures=0;
   for(const mode of ['baseline','variation']){
     console.log('Starting '+platform+' mobile-web viewport pilot: '+mode);
     const result=spawnSync(wdioBin,['run',configFile,'--spec',specFile],{
-      cwd:project,stdio:'inherit',timeout:300000,
+      cwd:project,stdio:'inherit',timeout:fullQa?900000:300000,
       env:{...process.env,SAUCE_USERNAME:creds.username,
         SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:mode,
         DOT_QA_MOBILE_PLATFORM:platform,DOT_QA_DEVICE_TYPE:deviceType,DOT_QA_DEVICE_NAME:deviceName,
         DOT_QA_PLATFORM_VERSION:version,DOT_QA_APPIUM_VERSION:appiumVersion||'',
-        DOT_QA_ARM_REQUIRED:armRequired?'true':'false'}
+        DOT_QA_ARM_REQUIRED:armRequired?'true':'false',
+        DOT_QA_MOBILE_FULL_QA:fullQa?'true':'false',DOT_QA_OUTPUT:output}
     });
     if(result.error||result.status!==0){
       failures++;
@@ -49,5 +55,6 @@ function main(){
   }
   if(failures)process.exitCode=1;
   else console.log('Mobile pilot completed both sessions. Confirm Sauce recordings and measured CSS widths before rollout.');
+  if(fullQa) console.log('Review local evidence at '+output+'; no consolidated QA decision or upload was performed.');
 }
 try{main();}catch(error){console.error(error.message);process.exitCode=1;}
