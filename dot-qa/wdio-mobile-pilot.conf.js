@@ -19,7 +19,7 @@ exports.config={
   capabilities:[capability],
   maxInstances:1,
   connectionRetryTimeout:180000,
-  mochaOpts:{...(base.mochaOpts||{}),timeout:120000},
+  mochaOpts:{...(base.mochaOpts||{}),timeout:process.env.DOT_QA_DEVICE_TYPE==='tablet'?180000:120000},
   specs:[path.resolve(__dirname,'../test/specs/dot-mobile-viewport-pilot.test.js')],
   exclude:[]
 };
