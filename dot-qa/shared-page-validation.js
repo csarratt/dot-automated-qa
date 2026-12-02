@@ -133,6 +133,12 @@ async function inspect(browser) {
       ready: ['interactive','complete'].includes(document.readyState),
       hasContent: Boolean(document.body?.innerText.trim()),
       viewport: { width: window.innerWidth, height: window.innerHeight },
+      renderingFingerprint: {
+        screenWidth:screen.width,screenHeight:screen.height,dpr:window.devicePixelRatio,
+        visualWidth:window.visualViewport?.width??null,visualHeight:window.visualViewport?.height??null,
+        visualScale:window.visualViewport?.scale??null,documentWidth:doc.scrollWidth,
+        clientWidth:doc.clientWidth,viewportMeta:(document.querySelector('meta[name="viewport"]')?.content||'').replace(/[^a-zA-Z0-9.,=; _-]/g,'').slice(0,200)
+      },
       brokenImageCount: failed.length,
       imageEvidence,
       horizontalOverflow: Math.max(0, doc.scrollWidth - doc.clientWidth),
@@ -303,10 +309,11 @@ async function validatePage({browser,report,mode,prefix,shots,viewportMatches,re
       }
       report.status = ['renderReady','viewport','page','overflow','scrolling'].some(k =>
         report.checks[k] === 'Failed') ? 'Failed' : 'Passed with review';
-      if (identity.matched === false && mode === 'variation') {
+      if (identity.matched === false && mode === 'variation' && /^Mismatch/.test(identity.status) && os.sdkAvailable && !os.stateReadError) {
         report.status = 'Failed';
         throw new Error('Optimizely variation assignment was not confirmed');
       }
+      if(mode==='variation'&&identity.matched!==true)report.notes.push('Expected variation identity not verified; comparison findings cannot be attributed to the experiment.');
       if (report.status === 'Failed') throw new Error('Core page validation failed');
 
 }
