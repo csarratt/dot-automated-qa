@@ -12,12 +12,10 @@ function buildMobileCapabilities({platform,deviceName,platformVersion,url,sauceO
   if(typeof platformVersion!=='string'||!/^[0-9]+(?:\.[0-9]+){0,2}$/.test(platformVersion))
     throw new Error('Use a specific mobile OS version from Sauce Labs Platform Configurator');
   const target=requireSupportedUsaaUrl(url);
-  const options={...sauceOptions,appiumVersion:platform==='ios'?'2.11.3':'latest',recordVideo:true,
+  const options={...sauceOptions,appiumVersion:platform==='ios'?'2.11.3':'3.8.0',recordVideo:true,
     name:'DOT mobile responsive pilot: '+platform};
-  if(platform==='ios'){
-    options.armRequired=true;
-    options.deviceOrientation='PORTRAIT';
-  }
+  options.deviceOrientation='PORTRAIT';
+  if(platform==='ios') options.armRequired=true;
   delete options.tunnelName;
   delete options.tunnelOwner;
   if(target.hostname==='rwww.usaa.com'){
