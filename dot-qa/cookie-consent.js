@@ -5,7 +5,21 @@
 // Do not silently choose essential-only or modify cookies with JavaScript.
 async function acceptCookies(browser) {
   const choice = async () => {
-    const buttons = await browser.$$('button, [role="button"]');
+    let buttons = await browser.$('button, [role="button"]');
+    // Filter obvious non-candidates in one remote call, retaining native click and verification.
+    if(process.env.DOT_QA_FAST_WALKTHROUGH==='true'){
+      try{
+        const indexes=await browser.execute(()=>[...document.querySelectorAll('button, [role="button"]')].flatMap((el,i)=>{
+          const match=/^(accept cookies|accept all cookies|accept all)$/i;
+          const norm=s=>(s||'').trim().replace(/\s+/g,' ');
+          return match.test(norm(el.innerText))||match.test(norm(el.getAttribute('aria-label')))?[i]:[];
+        }));
+        if(indexes.length&&indexes.every(i=>buttons[i])){
+          const shortlist=indexes.map(i=>buttons[i]);
+          buttons=[...shortlist,...buttons.filter(b=>!shortlist.includes(b))];
+        }
+      }catch{ /* preserve original detection */ }
+    }
     for (const button of buttons) {
       try {
         if (!(await button.isDisplayed())) continue;
