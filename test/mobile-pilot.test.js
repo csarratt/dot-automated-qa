@@ -52,5 +52,6 @@ test('current profiles use Configurator dynamic capabilities without pinned Appi
     assert.equal(cap['appium:deviceName'],device);
     assert.equal(cap['appium:platformVersion'],'current_major');
     assert.equal(Object.hasOwn(cap['sauce:options'],'appiumVersion'),false);
+    assert.equal(cap['sauce:options'].armRequired,platform==='ios'?true:undefined);
   }
 });
