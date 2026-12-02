@@ -10,6 +10,8 @@ const capability=buildMobileCapabilities({
   platform:process.env.DOT_QA_MOBILE_PLATFORM,
   deviceName:process.env.DOT_QA_DEVICE_NAME,
   platformVersion:process.env.DOT_QA_PLATFORM_VERSION,
+  appiumVersion:process.env.DOT_QA_APPIUM_VERSION,
+  armRequired:process.env.DOT_QA_ARM_REQUIRED==='true',
   url:process.env.DOT_QA_URL
 });
 exports.config={
