@@ -81,7 +81,7 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
       const output=process.env.DOT_QA_OUTPUT;
       if(!output||!path.isAbsolute(output)) throw new Error('Missing mobile evidence output');
       const platform=process.env.DOT_QA_MOBILE_PLATFORM;
-      const prefix=[platform,deviceType,orientation.toLowerCase(),mode].join('-');
+      const prefix=[platform,deviceType,orientation.toLowerCase().replace(/_/g,'-'),mode].join('-');
       const shots=path.join(output,'screenshots'),snapshots=path.join(output,'snapshots');
       fs.mkdirSync(shots,{recursive:true,mode:0o700});
       fs.mkdirSync(snapshots,{recursive:true,mode:0o700});
@@ -91,7 +91,7 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
         (orientation==='LANDSCAPE'?v.width>v.height:v.height>v.width);
       const report={browser:platform==='ios'?'safari':'chrome',mode,deviceType,platform,orientation,
         viewportTarget:'native-'+orientation.toLowerCase(),viewportActual:evidence.viewport,
-        resolvedPlatformVersion:safe(caps.platformVersion||caps['appium:platformVersion']),
+        resolvedPlatformVersion:safe(String(caps.platformVersion||caps['appium:platformVersion']||'')),
         resolvedDevice:safe(caps.deviceName||caps['appium:deviceName']),
         resolvedBrowserVersion:safe(caps.browserVersion),
         sauceJobId:typeof browser.sessionId==='string'&&/^[a-f0-9-]{12,128}$/i.test(browser.sessionId)?browser.sessionId:null,
