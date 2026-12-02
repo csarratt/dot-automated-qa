@@ -15,7 +15,7 @@ function main(){
   const url=requirePublicUsaaUrl(rawUrl).toString();
   buildMobileCapabilities({platform,deviceName,platformVersion:version,url});
   const project=path.resolve(__dirname,'..');
-  const configFile=path.resolve(__dirname,'wdio-mobile-pilot.conf.mjs');
+  const configFile=path.resolve(__dirname,'wdio-mobile-pilot.conf.js');
   const specFile=path.resolve(project,'test/specs/dot-mobile-viewport-pilot.test.js');
   const wdioBin=path.resolve(project,'node_modules/.bin/wdio');
   for(const file of [configFile,specFile,wdioBin]){
