@@ -19,6 +19,8 @@ test('Android pilot requests Chrome Appium',()=>{
   const cap=make('android');
   assert.equal(cap.browserName,'Chrome');
   assert.equal(cap['appium:automationName'],'UiAutomator2');
+  assert.equal(cap['sauce:options'].appiumVersion,'3.8.0');
+  assert.equal(cap['sauce:options'].deviceOrientation,'PORTRAIT');
 });
 test('public URL does not inherit staging tunnel',()=>{
   const cap=buildMobileCapabilities({platform:'ios',deviceName:'Test Simulator',
