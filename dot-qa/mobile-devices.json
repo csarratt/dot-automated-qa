@@ -24,6 +24,15 @@
       "android": {
         "deviceName": "Google ARM Medium Phone Emulator",
         "platformVersion": "current_major"
+      },
+      "ios-tablet": {
+        "deviceName": "iPad Instant Simulator",
+        "platformVersion": "current_major",
+        "armRequired": true
+      },
+      "android-tablet": {
+        "deviceName": "Google ARM Medium Tablet Emulator",
+        "platformVersion": "current_major"
       }
     }
   }
