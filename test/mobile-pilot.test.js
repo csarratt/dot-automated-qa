@@ -47,7 +47,7 @@ test('verified fallbacks are fixed to previously successful mobile pilots',()=>{
     ['Google Pixel 8 Emulator','15.0','3.8.0']);
 });
 test('current profiles use Configurator dynamic capabilities without pinned Appium',()=>{
-  for(const [platform,device] of [['ios','iPhone Simulator'],['android','Google ARM Medium Phone Emulator']]){
+  for(const [platform,device] of [['ios','iPhone Instant Simulator'],['android','Google ARM Medium Phone Emulator']]){
     const cap=buildMobileCapabilities({...getProfile({platform,profile:'current'}),url});
     assert.equal(cap['appium:deviceName'],device);
     assert.equal(cap['appium:platformVersion'],'current_major');
