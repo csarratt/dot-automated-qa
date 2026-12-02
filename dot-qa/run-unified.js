@@ -43,9 +43,17 @@ function mismatchReasons(a,b){
   const reasons=[];
   if(!a.page||!b.page)return ['Missing page evidence'];
   if(['Blocked','Not executed'].includes(a.status)||['Blocked','Not executed'].includes(b.status))reasons.push('Interrupted execution');
-  if(a.platform||b.platform)for(const k of ['resolvedPlatformVersion','resolvedDevice','resolvedBrowserVersion']){
+  if(a.platform||b.platform)for(const k of ['resolvedPlatformVersion','resolvedBrowserVersion']){
     if(!a[k]||!b[k])reasons.push(k+': missing');
     else if(a[k]!==b[k])reasons.push(k+': differs');
+  }
+  if(a.platform||b.platform){
+    const x=a.page.renderingFingerprint||{},y=b.page.renderingFingerprint||{};
+    for(const k of ['screenWidth','screenHeight','dpr','visualWidth','visualHeight','visualScale']){
+      if(!Number.isFinite(x[k])||!Number.isFinite(y[k])||x[k]<=0||y[k]<=0)reasons.push(k+': missing');
+      else if(Math.abs(x[k]-y[k])>0.01)reasons.push(k+': differs');
+    }
+    if(a.resolvedDevice&&b.resolvedDevice&&a.resolvedDevice!==b.resolvedDevice)reasons.push('Resolved device: differs');
   }
   for(const k of ['width','height']){
     if(!a.page.viewport?.[k]||!b.page.viewport?.[k])reasons.push('Viewport '+k+': missing');
@@ -84,15 +92,18 @@ function recordsFor(root,tasks,timing){
   return [...map.values()].map(row=>{
     const a=row.baseline,b=row.variation;
     const compatible=pairCompatible(a,b);
+    const deviceIdentity=a.platform||b.platform?(a.resolvedDevice&&b.resolvedDevice?(a.resolvedDevice===b.resolvedDevice?'MATCH':'DIFFERS'):'UNVERIFIED'):'NOT_ASSESSED';
+    const assignmentVerified=b.variationIdentityMatched===true&&/^Expected experiment and variation active/i.test(b.checks?.variationIdentity||'');
     if(!compatible){
       if(a.page&&b.page){if(b.checks.viewport!=='Failed')b.checks.viewport='Needs review';b.notes=[...(b.notes||[]),'Resolved mobile device, OS, browser or viewport could not be matched'];}
-      return {...row,environmentMatch:false,environmentMismatchReasons:mismatchReasons(a,b),imageComparison:{status:'NOT_TESTED',message:'Comparable environments not verified'},domComparison:{status:'NOT_TESTED'}};
+      return {...row,deviceIdentity,assignmentVerified,environmentMatch:false,environmentMismatchReasons:mismatchReasons(a,b),imageComparison:{status:'NOT_TESTED',message:'Comparable environments not verified'},domComparison:{status:'NOT_TESTED'}};
     }
     const imageComparison=compareImageEvidence(a,b);
     const domComparison=compareDomInventories(a.domInventory,b.domInventory);
-    if(b.checks.images!=='Failed')b.checks.images=imageComparison.status==='FAIL'?'Failed':imageComparison.status==='PASS'?'Passed':'Needs review';
+    imageComparison.attribution=assignmentVerified?'Assignment verified; causality still requires review':'Unverified assignment; candidate regression only';
+    if(b.checks.images!=='Failed')b.checks.images=imageComparison.status==='FAIL'?(assignmentVerified?'Failed':'Needs review'):imageComparison.status==='PASS'?'Passed':'Needs review';
     b.checks.domComparison=domComparison.status==='COMPARED'&&!domComparison.truncated?'Passed':'Needs review';
-    return {...row,environmentMatch:true,environmentMismatchReasons:[],imageComparison,domComparison};
+    return {...row,deviceIdentity,assignmentVerified,environmentMatch:true,environmentMismatchReasons:[],imageComparison,domComparison};
   });
 }
 async function main(){
