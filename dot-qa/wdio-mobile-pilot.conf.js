@@ -14,6 +14,8 @@ const capability=buildMobileCapabilities({
   armRequired:process.env.DOT_QA_ARM_REQUIRED==='true',
   url:process.env.DOT_QA_URL
 });
+if(process.env.DOT_QA_SESSION_NAME)capability['sauce:options'].name=process.env.DOT_QA_SESSION_NAME;
+if(process.env.DOT_QA_BUILD_ID)capability['sauce:options'].build=process.env.DOT_QA_BUILD_ID;
 exports.config={
   ...base,
   capabilities:[capability],
