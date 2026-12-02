@@ -2,10 +2,11 @@
 
 // Intentionally use desktop Sauce browser capabilities. A narrow CSS
 // viewport here is NOT a real device or mobile browser validation.
+// Mobile widths run on virtual iOS/Android browsers, not desktop resizing.
 const PRESETS=Object.freeze({
-  quick:Object.freeze(['1440x900','768x1024','390x844']),
-  standard:Object.freeze(['1440x900','1280x720','1024x768','768x1024','430x932','390x844']),
-  expanded:Object.freeze(['1920x1080','1440x900','1280x720','1024x768','768x1024','430x932','390x844','360x800'])
+  quick:Object.freeze(['1366x768','768x1024']),
+  standard:Object.freeze(['1366x768','1024x768','768x1024']),
+  expanded:Object.freeze(['1920x1080','1440x900','1366x768','1280x720','1024x768','768x1024'])
 });
 function resolveViewports({preset='quick',viewports}={}) {
   if(!Object.hasOwn(PRESETS,preset))
