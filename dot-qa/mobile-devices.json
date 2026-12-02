@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "Verified fallback devices from Sauce Labs pilots; update current devices only after checking the Platform Configurator.",
+  "profiles": {
+    "verified": {
+      "ios": {
+        "deviceName": "iPhone 16 Simulator",
+        "platformVersion": "18.6",
+        "appiumVersion": "2.11.3",
+        "armRequired": true
+      },
+      "android": {
+        "deviceName": "Google Pixel 8 Emulator",
+        "platformVersion": "15.0",
+        "appiumVersion": "3.8.0"
+      }
+    },
+    "current": {
+      "ios": null,
+      "android": null
+    }
+  }
+}
