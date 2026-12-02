@@ -23,11 +23,13 @@ export const config = {
   // Phase 4 adds additional remote commands to the existing full-page video.
   // Mocha's default 60s is too short for an entire Sauce Labs session.
   // This is a per-test timeout; command-specific waits remain bounded.
-  mochaOpts: { ...(base.mochaOpts || {}), timeout: 180000 },
+  mochaOpts: { ...(base.mochaOpts || {}), timeout: 240000 },
   capabilities: selected.map(cap => {
     const options = { ...(cap['sauce:options'] || {}) };
     // Video evidence is the primary review artifact for this QA runner.
     options.recordVideo = true;
+    if(process.env.DOT_QA_SESSION_NAME)options.name=process.env.DOT_QA_SESSION_NAME;
+    if(process.env.DOT_QA_BUILD_ID)options.build=process.env.DOT_QA_BUILD_ID;
     // Enable Sauce remote DevTools endpoint only for an explicit Chromium pilot.
     // Does not grant CDP APIs to WDIO automatically; the test verifies support.
     if (useCdp && ['chrome','microsoftedge'].includes(nameOf(cap)))
