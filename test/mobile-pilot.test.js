@@ -112,3 +112,18 @@ test('unified session names distinguish platform and experience',()=>{
   assert.equal(sessionName(ipad[0]),'DOT QA - iPad Safari - Baseline');
   assert.throws(()=>selectTasks(tasks,'unknown'),/Unknown environment/);
 });
+
+test('recovery retries recognized interruptions but never recorded QA failures',()=>{
+  const {classifyAttempt}=require('../dot-qa/run-unified');
+  assert.equal(classifyAttempt(false,[],'Mobile browser did not expose a document body',false).retry,true);
+  assert.equal(classifyAttempt(false,[],'script timeout',false).retry,true);
+  assert.equal(classifyAttempt(false,[{status:'Failed'}],'script timeout',false).retry,false);
+  assert.equal(classifyAttempt(false,[],'unknown error',false).retry,false);
+  assert.equal(classifyAttempt(true,[{status:'Passed with review',page:{}}],'',false).kind,'COMPLETED');
+});
+test('environment diagnostics identify missing and different capabilities',()=>{
+  const {mismatchReasons}=require('../dot-qa/run-unified');
+  const a={platform:'ios',resolvedPlatformVersion:'27',resolvedDevice:'iPhone',resolvedBrowserVersion:'27',page:{viewport:{width:390,height:844}}};
+  const b={...a,resolvedBrowserVersion:null,page:{viewport:{width:390,height:800}}};
+  assert.deepEqual(mismatchReasons(a,b),['resolvedBrowserVersion: missing','Viewport height: differs']);
+});
