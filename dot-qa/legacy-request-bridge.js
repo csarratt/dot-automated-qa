@@ -60,3 +60,17 @@ function bridge({id,stateFolder,requestFolder,workDir,boxFolder,approvedDestinat
   }finally{fs.rmdirSync(lock);}
 }
 module.exports={bridge,normalize,completion};
+
+if(require.main===module){
+  try{
+    const id=process.argv[2];
+    const configPath=process.env.DOT_QA_BRIDGE_CONFIG;
+    if(!configPath)throw new Error('Local bridge configuration required');
+    const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
+    if(!['stateFolder','requestFolder','workDir'].every(k=>typeof config[k]==='string'&&path.isAbsolute(config[k])))throw new Error('Absolute local folders required');
+    for(const k of ['boxFolder','resultFolder'])if(config[k]&&(!path.isAbsolute(config[k])||!fs.statSync(config[k]).isDirectory()))throw new Error('Invalid destination');
+    const state=bridge({id,stateFolder:config.stateFolder,requestFolder:config.requestFolder,workDir:config.workDir,boxFolder:config.boxFolder,resultFolder:config.resultFolder,approvedDestination:config.approvedDestination===true});
+    console.log('Request '+id+': '+state.status+' / '+state.qaStatus+' / '+state.publicationStatus);
+    if(state.status!=='Completed'||state.publicationStatus==='LOCAL_COPY_FAILED'||state.resultHandoffStatus==='LOCAL_COPY_FAILED')process.exitCode=1;
+  }catch{console.error('Bridge could not complete request; inspect local state and approved configuration.');process.exitCode=1;}
+}
