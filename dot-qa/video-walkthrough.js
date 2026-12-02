@@ -3,7 +3,41 @@
 // Creates a deliberate, reviewable top-to-bottom walk-through within
 // the existing Sauce Labs session. Sauce Labs records the session video.
 // No images are generated; the recording remains a remote job asset.
+async function fastWalkthrough(browser, options={}){
+  const maxSteps=options.maxSteps||65, intervalMs=options.intervalMs||400, pauseMs=options.pauseMs||300;
+  const start=await browser.execute(()=>{window.scrollTo(0,0);return window.innerHeight;});
+  if(start<300)throw new Error('Viewport too small for page walk-through');
+  await browser.pause(800);
+  let steps=0,current=0,previous=-1;
+  while(steps<maxSteps){
+    const chunk=await browser.executeAsync((state,done)=>{
+      const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      (async()=>{
+        let {current,previous}=state;
+        for(let i=0;i<state.count;i++){
+          const height=()=>Math.max(document.documentElement.scrollHeight,document.body.scrollHeight);
+          window.scrollTo({top:Math.min(current,Math.max(0,height()-innerHeight)),left:0,behavior:'instant'});
+          await wait(state.interval);
+          if([...document.images].some(img=>{const r=img.getBoundingClientRect();return r.bottom>=0&&r.top<=innerHeight&&!img.complete;}))await wait(state.pause);
+          const y=Math.round(scrollY);
+          if(y+innerHeight>=height()-3)return {complete:true,steps:i+1,current:y,previous:y};
+          if(y<=previous)return {complete:false,steps:i+1,reason:'Scrolling did not advance',current:y,previous:y};
+          previous=y;current=y+Math.max(120,Math.floor(innerHeight*.8));
+        }
+        return {complete:false,steps:state.count,current,previous};
+      })().then(done,()=>done({error:true}));
+    },{current,previous,count:Math.min(8,maxSteps-steps),interval:intervalMs,pause:pauseMs});
+    if(!chunk||chunk.error||!chunk.steps)throw new Error('Browser-side walkthrough unavailable');
+    steps+=chunk.steps;current=chunk.current;previous=chunk.previous;
+    if(chunk.complete||chunk.reason)return {method:'sauce-video-scroll-batched',complete:chunk.complete,steps,reason:chunk.reason||null,recordingAvailable:'NOT_VERIFIED'};
+  }
+  return {method:'sauce-video-scroll-batched',complete:false,steps,reason:'Maximum scroll steps reached',recordingAvailable:'NOT_VERIFIED'};
+}
 async function recordPageWalkthrough(browser, options = {}) {
+  if(process.env.DOT_QA_FAST_WALKTHROUGH==='true'&&typeof browser.executeAsync==='function'){
+    try{return await fastWalkthrough(browser,options);}
+    catch{ /* fall back to established remote-command walkthrough */ }
+  }
   const maxSteps = options.maxSteps || 65;
   const intervalMs = options.intervalMs || 400;
   const pauseMs = options.pauseMs || 300;
