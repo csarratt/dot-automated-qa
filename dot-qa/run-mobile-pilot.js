@@ -11,11 +11,13 @@ const arg=k=>{const i=argv.indexOf(k);return i<0?undefined:argv[i+1];};
 function main(){
   const platform=arg('--platform'),rawUrl=arg('--url');
   const profileName=arg('--profile')||'verified';
+  const deviceType=arg('--device-type')||'phone';
+  if(argv.includes('--device-type')&&!arg('--device-type')) throw new Error('Missing device type');
   if(!platform||!rawUrl)
-    throw new Error('Usage: node dot-qa/run-mobile-pilot.js --platform ios|android --profile verified|current --url "APPROVED_PREVIEW_URL"');
+    throw new Error('Usage: node dot-qa/run-mobile-pilot.js --platform ios|android --profile verified|current [--device-type phone|tablet] --url "APPROVED_PREVIEW_URL"');
   if(argv.includes('--device-name')||argv.includes('--os-version'))
     throw new Error('Device selections now come from dot-qa/mobile-devices.json');
-  const choice=getProfile({platform,profile:profileName});
+  const choice=getProfile({platform,profile:profileName,deviceType});
   const {deviceName,platformVersion:version,appiumVersion,armRequired}=choice;
   const url=requirePublicUsaaUrl(rawUrl).toString();
   buildMobileCapabilities({platform,deviceName,platformVersion:version,appiumVersion,armRequired,url});
@@ -27,7 +29,7 @@ function main(){
     if(!fs.existsSync(file))throw new Error('Mobile pilot prerequisite missing: '+file);
   }
   console.log('Using WDIO config: '+configFile);
-  console.log('Selected '+platform+' '+profileName+' profile: '+deviceName+' / OS '+version+' / Appium '+(appiumVersion||'automatic'));
+  console.log('Selected '+platform+' '+deviceType+' '+profileName+' profile: '+deviceName+' / OS '+version+' / Appium '+(appiumVersion||'automatic'));
   const creds=resolveSauceCredentials();
   let failures=0;
   for(const mode of ['baseline','variation']){
@@ -36,7 +38,7 @@ function main(){
       cwd:project,stdio:'inherit',timeout:300000,
       env:{...process.env,SAUCE_USERNAME:creds.username,
         SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:mode,
-        DOT_QA_MOBILE_PLATFORM:platform,DOT_QA_DEVICE_NAME:deviceName,
+        DOT_QA_MOBILE_PLATFORM:platform,DOT_QA_DEVICE_TYPE:deviceType,DOT_QA_DEVICE_NAME:deviceName,
         DOT_QA_PLATFORM_VERSION:version,DOT_QA_APPIUM_VERSION:appiumVersion||'',
         DOT_QA_ARM_REQUIRED:armRequired?'true':'false'}
     });
