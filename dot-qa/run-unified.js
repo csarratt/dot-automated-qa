@@ -39,12 +39,36 @@ function readSnapshot(root,file){
   try{return JSON.parse(fs.readFileSync(path.join(root,'snapshots',file+'.json'),'utf8'));}
   catch{return {status:'Not executed',checks:{},screenshots:{},notes:['Expected result missing']};}
 }
+function mismatchReasons(a,b){
+  const reasons=[];
+  if(!a.page||!b.page)return ['Missing page evidence'];
+  if(['Blocked','Not executed'].includes(a.status)||['Blocked','Not executed'].includes(b.status))reasons.push('Interrupted execution');
+  if(a.platform||b.platform)for(const k of ['resolvedPlatformVersion','resolvedDevice','resolvedBrowserVersion']){
+    if(!a[k]||!b[k])reasons.push(k+': missing');
+    else if(a[k]!==b[k])reasons.push(k+': differs');
+  }
+  for(const k of ['width','height']){
+    if(!a.page.viewport?.[k]||!b.page.viewport?.[k])reasons.push('Viewport '+k+': missing');
+    else if(a.page.viewport[k]!==b.page.viewport[k])reasons.push('Viewport '+k+': differs');
+  }
+  return reasons;
+}
+function classifyAttempt(ok,snapshots,log,expired){
+  if(snapshots.some(s=>s.status==='Failed'||Object.values(s.checks||{}).some(x=>x==='Failed'||/^Mismatch/.test(String(x)))))return {kind:'QA_FAILURE',retry:false};
+  if(ok&&snapshots.every(s=>s.page&&s.status==='Passed with review'))return {kind:'COMPLETED',retry:false};
+  const rules=[
+    ['DOCUMENT_UNAVAILABLE',/did not expose a document body/i],
+    ['SESSION_INTERRUPTED',/session has already finished|invalid session id|session.*(?:terminated|deleted)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up/i],
+    ['SCRIPT_TIMEOUT',/script timeout|timed out waiting for asynchronous script/i],
+    ['REMOTE_TIMEOUT',/request timed out|connection timeout/i],
+    ['SESSION_START_FAILED',/unable to create.*session|session not created|failed to create session/i]
+  ];
+  if(expired)return {kind:'LAUNCHER_TIMEOUT',retry:true};
+  for(const [kind,pattern] of rules)if(pattern.test(log))return {kind,retry:true};
+  return {kind:'UNCLASSIFIED_INTERRUPTION',retry:false};
+}
 function pairCompatible(a,b){
-  if(!a.page||!b.page)return false;
-  if(a.status==='Blocked'||b.status==='Blocked'||a.status==='Not executed'||b.status==='Not executed')return false;
-  if(!a.platform&&!b.platform)return a.page.viewport?.width===b.page.viewport?.width&&a.page.viewport?.height===b.page.viewport?.height;
-  const keys=['resolvedPlatformVersion','resolvedDevice','resolvedBrowserVersion'];
-  return keys.every(k=>a[k]&&a[k]===b[k])&&a.page.viewport.width===b.page.viewport.width&&a.page.viewport.height===b.page.viewport.height;
+  return mismatchReasons(a,b).length===0;
 }
 function recordsFor(root,tasks,timing){
   const map=new Map();
@@ -62,13 +86,13 @@ function recordsFor(root,tasks,timing){
     const compatible=pairCompatible(a,b);
     if(!compatible){
       if(a.page&&b.page){if(b.checks.viewport!=='Failed')b.checks.viewport='Needs review';b.notes=[...(b.notes||[]),'Resolved mobile device, OS, browser or viewport could not be matched'];}
-      return {...row,environmentMatch:false,imageComparison:{status:'NOT_TESTED',message:'Comparable environments not verified'},domComparison:{status:'NOT_TESTED'}};
+      return {...row,environmentMatch:false,environmentMismatchReasons:mismatchReasons(a,b),imageComparison:{status:'NOT_TESTED',message:'Comparable environments not verified'},domComparison:{status:'NOT_TESTED'}};
     }
     const imageComparison=compareImageEvidence(a,b);
     const domComparison=compareDomInventories(a.domInventory,b.domInventory);
     if(b.checks.images!=='Failed')b.checks.images=imageComparison.status==='FAIL'?'Failed':imageComparison.status==='PASS'?'Passed':'Needs review';
     b.checks.domComparison=domComparison.status==='COMPARED'&&!domComparison.truncated?'Passed':'Needs review';
-    return {...row,environmentMatch:true,imageComparison,domComparison};
+    return {...row,environmentMatch:true,environmentMismatchReasons:[],imageComparison,domComparison};
   });
 }
 async function main(){
@@ -90,22 +114,44 @@ async function main(){
   if(!fs.existsSync(bin))throw new Error('WDIO executable not installed');
   const started=Date.now();
   console.log('Running '+tasks.length+' sessions; concurrency '+concurrency+'; scope '+(tasks.length===16?'full':'targeted'));
-  const timing=await pool(tasks,concurrency,task=>new Promise(resolve=>{
+  const runAttempt=(task,attempt)=>new Promise(resolve=>{
     const start=Date.now(),desktop=task.type==='desktop',p=task.profile||{};
     const env={...process.env,SAUCE_USERNAME:creds.username,SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:task.mode,DOT_QA_OUTPUT:root,
       DOT_QA_WIDTH:'1366',DOT_QA_HEIGHT:'768',DOT_QA_BROWSERS:task.browser,DOT_QA_VIEWPORT_METHOD:'auto',
       DOT_QA_MOBILE_PLATFORM:task.platform||'',DOT_QA_DEVICE_TYPE:task.type,DOT_QA_DEVICE_NAME:p.deviceName||'',DOT_QA_PLATFORM_VERSION:p.platformVersion||'',DOT_QA_APPIUM_VERSION:p.appiumVersion||'',DOT_QA_ARM_REQUIRED:p.armRequired?'true':'false',DOT_QA_MOBILE_FULL_QA:desktop?'false':'true',
-      DOT_QA_EXPECT_EXPERIMENT:expectedExperiment,DOT_QA_EXPECT_VARIATION:expectedVariation,DOT_QA_FAST_WALKTHROUGH:'true',DOT_QA_SESSION_NAME:sessionName(task),DOT_QA_BUILD_ID:'DOT QA - '+runId};
+      DOT_QA_EXPECT_EXPERIMENT:expectedExperiment,DOT_QA_EXPECT_VARIATION:expectedVariation,DOT_QA_FAST_WALKTHROUGH:desktop&&attempt===1?'true':'false',DOT_QA_SESSION_NAME:sessionName(task)+(attempt>1?' - Retry '+(attempt-1):''),DOT_QA_BUILD_ID:'DOT QA - '+runId};
     console.log('Starting '+task.key+' '+task.mode);
     const logDir=path.join(root,'logs');fs.mkdirSync(logDir,{recursive:true,mode:0o700});
-    const log=fs.openSync(path.join(logDir,task.key+'-'+task.mode+'.log'),'w',0o600);
+    const logPath=path.join(logDir,task.key+'-'+task.mode+(attempt>1?'-retry':'')+'.log');
+    const log=fs.openSync(logPath,'w',0o600);
     const child=spawn(bin,['run',path.join(project,'dot-qa',desktop?'wdio-environment.conf.mjs':'wdio-mobile-pilot.conf.js'),'--spec',path.join(project,'test/specs',desktop?'dot-experiment.test.js':'dot-mobile-viewport-pilot.test.js')],{cwd:project,env,stdio:['ignore',log,log]});
     fs.closeSync(log);
     let expired=false,finished=false;const timer=setTimeout(()=>{expired=true;child.kill('SIGTERM');},900000);
-    const finish=ok=>{if(finished)return;finished=true;clearTimeout(timer);const item={key:task.key,mode:task.mode,ok,elapsedMs:Date.now()-start};console.log('Finished '+task.key+' '+task.mode+' '+(ok?'completed':'failed/incomplete')+' '+Math.round(item.elapsedMs/1000)+'s');resolve(item);};
+    const finish=ok=>{if(finished)return;finished=true;clearTimeout(timer);const snapshots=expected(task).map(e=>readSnapshot(root,e.file));
+      const outcome=classifyAttempt(ok,snapshots,fs.readFileSync(logPath,'utf8'),expired);
+      const item={key:task.key,mode:task.mode,ok:ok&&outcome.kind==='COMPLETED',attempt,kind:outcome.kind,retry:outcome.retry,elapsedMs:Date.now()-start};console.log('Finished '+task.key+' '+task.mode+' '+(item.ok?'completed':item.kind)+' '+Math.round(item.elapsedMs/1000)+'s');resolve(item);};
     child.once('error',()=>finish(false));child.once('close',code=>finish(!expired&&code===0));
-  }));
+  });
+  const timing=await pool(tasks,concurrency,async task=>{
+    const first=await runAttempt(task,1);
+    if(!first.retry)return {...first,attempts:[first]};
+    const archive=path.join(root,'attempts',task.key+'-'+task.mode,'attempt-1');
+    for(const folder of ['snapshots','screenshots']){
+      const source=path.join(root,folder);
+      if(!fs.existsSync(source))continue;
+      for(const file of fs.readdirSync(source)){
+        if(!expected(task).some(e=>file===e.file+'.json'||file.startsWith(e.file+'-')))continue;
+        const target=path.join(archive,folder);
+        fs.mkdirSync(target,{recursive:true,mode:0o700});
+        fs.renameSync(path.join(source,file),path.join(target,file));
+      }
+    }
+    console.log('Retrying '+task.key+' '+task.mode+' once: '+first.kind);
+    const second=await runAttempt(task,2);
+    return {...second,elapsedMs:first.elapsedMs+second.elapsedMs,attempts:[first,second],recovered:second.ok};
+  });
   const records=recordsFor(root,tasks,timing);
+  for(const row of records)if(!row.environmentMatch)console.log('Comparison unavailable: '+row.browser+' '+row.viewport+' — '+row.environmentMismatchReasons.join('; '));
   fs.writeFileSync(path.join(root,'report.json'),JSON.stringify({runId,records},null,2),{mode:0o600});
   const performance={elapsedMs:Date.now()-started,concurrency,sessions:timing,scope:tasks.length===16?'full':'targeted'};
   fs.writeFileSync(path.join(root,'timing.json'),JSON.stringify(performance,null,2),{mode:0o600});
@@ -114,5 +160,5 @@ async function main(){
   console.log('QA decision: '+pkg.summary.status+'; elapsed '+Math.round(performance.elapsedMs/1000)+'s');
   if(timing.some(t=>!t.ok)||['FAIL','BLOCKED'].includes(pkg.summary.status))process.exitCode=1;
 }
-module.exports={plan,expected,pool,pairCompatible,recordsFor,sessionName,selectTasks};
+module.exports={plan,expected,pool,pairCompatible,recordsFor,sessionName,selectTasks,mismatchReasons,classifyAttempt};
 if(require.main===module)main().catch(e=>{console.error(String(e.message).replace(/https?:\/\/[^\s]+/g,'[URL redacted]'));process.exitCode=1;});
