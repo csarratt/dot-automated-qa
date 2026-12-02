@@ -1,6 +1,9 @@
 'use strict';
 const {requirePublicUsaaUrl,createBaselineUrl}=require('../../dot-qa/url');
 const mode=process.env.DOT_QA_MODE;
+const fs=require('node:fs');
+const path=require('node:path');
+const {validatePage}=require('../../dot-qa/shared-page-validation');
 describe('DOT mobile virtual browser responsive viewport pilot',()=>{
   it('loads the experiment and measures its actual mobile CSS viewport',async()=>{
     if(!['baseline','variation'].includes(mode))
@@ -73,7 +76,40 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
     if(!evidence.viewport.width||!evidence.viewport.height||
         !evidence.hasVisibleHeading||!evidence.hasBodyText)
       throw new Error('MOBILE_CONTENT_NOT_VERIFIED: mobile page not visibly ready');
-    // Record overflow but do not claim a website defect solely from one pilot.
+    // The lightweight pilot remains available; full QA uses the desktop checks.
+    if(process.env.DOT_QA_MOBILE_FULL_QA==='true'){
+      const output=process.env.DOT_QA_OUTPUT;
+      if(!output||!path.isAbsolute(output)) throw new Error('Missing mobile evidence output');
+      const platform=process.env.DOT_QA_MOBILE_PLATFORM;
+      const prefix=[platform,deviceType,orientation.toLowerCase(),mode].join('-');
+      const shots=path.join(output,'screenshots'),snapshots=path.join(output,'snapshots');
+      fs.mkdirSync(shots,{recursive:true,mode:0o700});
+      fs.mkdirSync(snapshots,{recursive:true,mode:0o700});
+      const caps=browser.capabilities||{};
+      const safe=value=>typeof value==='string'&&/^[a-zA-Z0-9 ._()-]{1,100}$/.test(value)?value:null;
+      const matches=v=>v.width>0&&v.height>0&&
+        (orientation==='LANDSCAPE'?v.width>v.height:v.height>v.width);
+      const report={browser:platform==='ios'?'safari':'chrome',mode,deviceType,platform,orientation,
+        viewportTarget:'native-'+orientation.toLowerCase(),viewportActual:evidence.viewport,
+        resolvedPlatformVersion:safe(caps.platformVersion||caps['appium:platformVersion']),
+        resolvedDevice:safe(caps.deviceName||caps['appium:deviceName']),
+        resolvedBrowserVersion:safe(caps.browserVersion),
+        sauceJobId:typeof browser.sessionId==='string'&&/^[a-f0-9-]{12,128}$/i.test(browser.sessionId)?browser.sessionId:null,
+        status:'Blocked',checks:{},screenshots:{},notes:[]};
+      try{
+        await validatePage({browser,report,mode,prefix,shots,viewportMatches:matches,readinessTimeout:45000,
+          expectedExperiment:process.env.DOT_QA_EXPECT_EXPERIMENT||null,
+          expectedVariation:process.env.DOT_QA_EXPECT_VARIATION||null});
+      }catch(error){
+        if(report.status!=='Failed')report.status='Blocked';
+        report.notes.push('Interrupted during: '+(report.executionStage||'unknown'));
+        throw error;
+      }finally{
+        fs.writeFileSync(path.join(snapshots,prefix+'.json'),JSON.stringify(report,null,2),{mode:0o600});
+        console.log('Mobile QA snapshot: '+prefix+' ('+report.status+')');
+      }
+      await browser.execute(()=>window.scrollTo(0,0));
+    }
     }
     await collect(deviceType==='tablet'?'PORTRAIT':'PORTRAIT_REQUESTED');
     if(deviceType==='tablet'){
