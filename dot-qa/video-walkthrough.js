@@ -35,8 +35,8 @@ async function fastWalkthrough(browser, options={}){
 }
 async function recordPageWalkthrough(browser, options = {}) {
   if(process.env.DOT_QA_FAST_WALKTHROUGH==='true'&&typeof browser.executeAsync==='function'){
-    try{return await fastWalkthrough(browser,options);}
-    catch{ /* fall back to established remote-command walkthrough */ }
+    try{await browser.setTimeout({script:15000});return await fastWalkthrough(browser,options);}
+    catch(error){if(/session.*(finished|terminated|deleted)|invalid session/i.test(String(error.message)))throw error; /* fall back to established remote-command walkthrough */ }
   }
   const maxSteps = options.maxSteps || 65;
   const intervalMs = options.intervalMs || 400;
