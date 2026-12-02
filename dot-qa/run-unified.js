@@ -100,8 +100,9 @@ function recordsFor(root,tasks,timing){
     }
     const imageComparison=compareImageEvidence(a,b);
     const domComparison=compareDomInventories(a.domInventory,b.domInventory);
+    if(imageComparison.status==='FAIL'&&!assignmentVerified){imageComparison.observedStatus='FAIL';imageComparison.status='REVIEW_REQUIRED';}
     imageComparison.attribution=assignmentVerified?'Assignment verified; causality still requires review':'Unverified assignment; candidate regression only';
-    if(b.checks.images!=='Failed')b.checks.images=imageComparison.status==='FAIL'?(assignmentVerified?'Failed':'Needs review'):imageComparison.status==='PASS'?'Passed':'Needs review';
+    if(b.checks.images!=='Failed')b.checks.images=imageComparison.status==='FAIL'?'Failed':imageComparison.status==='PASS'?'Passed':'Needs review';
     b.checks.domComparison=domComparison.status==='COMPARED'&&!domComparison.truncated?'Passed':'Needs review';
     return {...row,deviceIdentity,assignmentVerified,environmentMatch:true,environmentMismatchReasons:[],imageComparison,domComparison};
   });
