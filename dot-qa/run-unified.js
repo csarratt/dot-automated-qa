@@ -32,7 +32,7 @@ function readSnapshot(root,file){
 function pairCompatible(a,b){
   if(!a.page||!b.page)return false;
   if(a.status==='Blocked'||b.status==='Blocked'||a.status==='Not executed'||b.status==='Not executed')return false;
-  if(!a.platform&&!b.platform)return true;
+  if(!a.platform&&!b.platform)return a.page.viewport?.width===b.page.viewport?.width&&a.page.viewport?.height===b.page.viewport?.height;
   const keys=['resolvedPlatformVersion','resolvedDevice','resolvedBrowserVersion'];
   return keys.every(k=>a[k]&&a[k]===b[k])&&a.page.viewport.width===b.page.viewport.width&&a.page.viewport.height===b.page.viewport.height;
 }
@@ -56,7 +56,7 @@ function recordsFor(root,tasks,timing){
     }
     const imageComparison=compareImageEvidence(a,b);
     const domComparison=compareDomInventories(a.domInventory,b.domInventory);
-    b.checks.images=imageComparison.status==='FAIL'?'Failed':imageComparison.status==='PASS'?'Passed':'Needs review';
+    if(b.checks.images!=='Failed')b.checks.images=imageComparison.status==='FAIL'?'Failed':imageComparison.status==='PASS'?'Passed':'Needs review';
     b.checks.domComparison=domComparison.status==='COMPARED'&&!domComparison.truncated?'Passed':'Needs review';
     return {...row,environmentMatch:true,imageComparison,domComparison};
   });
@@ -86,7 +86,10 @@ async function main(){
       DOT_QA_MOBILE_PLATFORM:task.platform||'',DOT_QA_DEVICE_TYPE:task.type,DOT_QA_DEVICE_NAME:p.deviceName||'',DOT_QA_PLATFORM_VERSION:p.platformVersion||'',DOT_QA_APPIUM_VERSION:p.appiumVersion||'',DOT_QA_ARM_REQUIRED:p.armRequired?'true':'false',DOT_QA_MOBILE_FULL_QA:desktop?'false':'true',
       DOT_QA_EXPECT_EXPERIMENT:expectedExperiment,DOT_QA_EXPECT_VARIATION:expectedVariation,DOT_QA_FAST_WALKTHROUGH:'true'};
     console.log('Starting '+task.key+' '+task.mode);
-    const child=spawn(bin,['run',path.join(project,'dot-qa',desktop?'wdio-environment.conf.mjs':'wdio-mobile-pilot.conf.js'),'--spec',path.join(project,'test/specs',desktop?'dot-experiment.test.js':'dot-mobile-viewport-pilot.test.js')],{cwd:project,env,stdio:['ignore','ignore','ignore']});
+    const logDir=path.join(root,'logs');fs.mkdirSync(logDir,{recursive:true,mode:0o700});
+    const log=fs.openSync(path.join(logDir,task.key+'-'+task.mode+'.log'),'w',0o600);
+    const child=spawn(bin,['run',path.join(project,'dot-qa',desktop?'wdio-environment.conf.mjs':'wdio-mobile-pilot.conf.js'),'--spec',path.join(project,'test/specs',desktop?'dot-experiment.test.js':'dot-mobile-viewport-pilot.test.js')],{cwd:project,env,stdio:['ignore',log,log]});
+    fs.closeSync(log);
     let expired=false,finished=false;const timer=setTimeout(()=>{expired=true;child.kill('SIGTERM');},900000);
     const finish=ok=>{if(finished)return;finished=true;clearTimeout(timer);const item={key:task.key,mode:task.mode,ok,elapsedMs:Date.now()-start};console.log('Finished '+task.key+' '+task.mode+' '+(ok?'completed':'failed/incomplete')+' '+Math.round(item.elapsedMs/1000)+'s');resolve(item);};
     child.once('error',()=>finish(false));child.once('close',code=>finish(!expired&&code===0));
