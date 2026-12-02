@@ -89,7 +89,7 @@ test('unified pool respects concurrency and retains results',async()=>{
 });
 test('mobile comparisons require matching resolved environments',()=>{
   const {pairCompatible}=require('../dot-qa/run-unified');
-  const a={platform:'ios',resolvedPlatformVersion:'27.0',resolvedDevice:'iPhone',resolvedBrowserVersion:'27',page:{viewport:{width:390,height:844}}};
+  const a={platform:'ios',resolvedPlatformVersion:'27.0',resolvedDevice:'iPhone',resolvedBrowserVersion:'27',page:{viewport:{width:390,height:844},renderingFingerprint:{screenWidth:390,screenHeight:844,dpr:3,visualWidth:390,visualHeight:844,visualScale:1}}};
   assert.equal(pairCompatible(a,{...a}),true);
   assert.equal(pairCompatible(a,{...a,resolvedPlatformVersion:'17.0'}),false);
   assert.equal(pairCompatible(a,{...a,resolvedBrowserVersion:null}),false);
@@ -123,7 +123,21 @@ test('recovery retries recognized interruptions but never recorded QA failures',
 });
 test('environment diagnostics identify missing and different capabilities',()=>{
   const {mismatchReasons}=require('../dot-qa/run-unified');
-  const a={platform:'ios',resolvedPlatformVersion:'27',resolvedDevice:'iPhone',resolvedBrowserVersion:'27',page:{viewport:{width:390,height:844}}};
-  const b={...a,resolvedBrowserVersion:null,page:{viewport:{width:390,height:800}}};
+  const a={platform:'ios',resolvedPlatformVersion:'27',resolvedDevice:'iPhone',resolvedBrowserVersion:'27',page:{viewport:{width:390,height:844},renderingFingerprint:{screenWidth:390,screenHeight:844,dpr:3,visualWidth:390,visualHeight:844,visualScale:1}}};
+  const b={...a,resolvedBrowserVersion:null,page:{...a.page,viewport:{width:390,height:800}}};
   assert.deepEqual(mismatchReasons(a,b),['resolvedBrowserVersion: missing','Viewport height: differs']);
+});
+
+test('matching responsive fingerprints allow missing device identity but reject differing scale',()=>{
+  const {pairCompatible}=require('../dot-qa/run-unified');
+  const a={platform:'android',resolvedPlatformVersion:'17',resolvedBrowserVersion:'146',resolvedDevice:null,page:{viewport:{width:411,height:786},renderingFingerprint:{screenWidth:411,screenHeight:900,dpr:3,visualWidth:411,visualHeight:786,visualScale:1}}};
+  assert.equal(pairCompatible(a,{...a}),true);
+  assert.equal(pairCompatible(a,{...a,page:{...a.page,renderingFingerprint:{...a.page.renderingFingerprint,visualScale:2}}}),false);
+  assert.equal(pairCompatible(a,{...a,page:{viewport:a.page.viewport}}),false);
+});
+test('unavailable Optimizely state is distinct from an active assignment mismatch',()=>{
+  const {validateVariationIdentity}=require('../dot-qa/variation-validation');
+  const result=validateVariationIdentity({sdkAvailable:true,stateAvailable:false},'variation','123','456');
+  assert.match(result.status,/^Unconfirmed/);
+  assert.equal(result.matched,false);
 });
