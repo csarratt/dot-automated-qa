@@ -1,0 +1,23 @@
+'use strict';
+// WDIO 8-compatible CommonJS mobile-only configuration.
+// Does not modify the working desktop runner or root config.
+const path=require('node:path');
+const {config:base}=require('../wdio.conf.js');
+const {buildMobileCapabilities}=require('./mobile-pilot-capabilities');
+if(!base||!Array.isArray(base.capabilities))
+  throw new Error('Existing WebdriverIO configuration is unavailable');
+const capability=buildMobileCapabilities({
+  platform:process.env.DOT_QA_MOBILE_PLATFORM,
+  deviceName:process.env.DOT_QA_DEVICE_NAME,
+  platformVersion:process.env.DOT_QA_PLATFORM_VERSION,
+  url:process.env.DOT_QA_URL
+});
+exports.config={
+  ...base,
+  capabilities:[capability],
+  maxInstances:1,
+  connectionRetryTimeout:180000,
+  mochaOpts:{...(base.mochaOpts||{}),timeout:120000},
+  specs:[path.resolve(__dirname,'../test/specs/dot-mobile-viewport-pilot.test.js')],
+  exclude:[]
+};
