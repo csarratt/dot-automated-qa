@@ -8,6 +8,10 @@ async function inspectOptimizelyState(browser) {
     const sdk = window.optimizely;
     const result = {
       sdkAvailable: Boolean(sdk && typeof sdk.get === 'function'),
+      sdkPresent: Boolean(sdk), sdkQueue: Array.isArray(sdk), stateAvailable:false,
+      experimentStateApi:false,campaignStateApi:false,
+      snippetElementPresent:[...document.scripts].some(s=>/optimizely|mmcore/i.test(s.src)),
+      snippetResourceObserved:performance.getEntriesByType('resource').some(r=>/optimizely|mmcore/i.test(r.name)),
       activeExperiments: [],
       activeCampaigns: [],
       matchedPreviewLayer: false,
@@ -24,6 +28,9 @@ async function inspectOptimizelyState(browser) {
     try {
       const state = sdk.get('state');
       if (!state) return result;
+      result.stateAvailable=true;
+      result.experimentStateApi=typeof state.getExperimentStates==='function';
+      result.campaignStateApi=typeof state.getCampaignStates==='function';
 
       const experiments = typeof state.getExperimentStates === 'function'
         ? state.getExperimentStates({ isActive: true }) : {};
