@@ -71,3 +71,34 @@ test('unverified tablet fallback and invalid device types are rejected',()=>{
   assert.throws(()=>getProfile({platform:'ios',deviceType:'tablet'}),/No configured/);
   assert.throws(()=>getProfile({platform:'ios',deviceType:'watch'}),/Device type/);
 });
+
+test('unified matrix includes sixteen sessions and twenty unique evidence files',()=>{
+  const {plan,expected}=require('../dot-qa/run-unified');
+  const tasks=plan(),files=tasks.flatMap(expected).map(e=>e.file);
+  assert.equal(tasks.length,16);assert.equal(files.length,20);
+  assert.equal(new Set(files).size,20);
+});
+test('unified pool respects concurrency and retains results',async()=>{
+  const {pool}=require('../dot-qa/run-unified');
+  let active=0,peak=0;
+  const results=await pool([1,2,3,4,5],2,async n=>{
+    active++;peak=Math.max(peak,active);
+    await new Promise(r=>setTimeout(r,5));active--;return n;
+  });
+  assert.equal(peak,2);assert.deepEqual(results,[1,2,3,4,5]);
+});
+test('mobile comparisons require matching resolved environments',()=>{
+  const {pairCompatible}=require('../dot-qa/run-unified');
+  const a={platform:'ios',resolvedPlatformVersion:'27.0',resolvedDevice:'iPhone',resolvedBrowserVersion:'27',page:{viewport:{width:390,height:844}}};
+  assert.equal(pairCompatible(a,{...a}),true);
+  assert.equal(pairCompatible(a,{...a,resolvedPlatformVersion:'17.0'}),false);
+  assert.equal(pairCompatible(a,{...a,resolvedBrowserVersion:null}),false);
+});
+test('missing unified evidence remains blocked in report matrix',()=>{
+  const {plan,recordsFor}=require('../dot-qa/run-unified');
+  const {makeMatrix,aggregate}=require('../dot-qa/result-engine');
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'dot-unified-'));
+  try{const records=recordsFor(root,plan(),[]);assert.equal(records.length,10);assert.equal(aggregate(makeMatrix(records)).status,'BLOCKED');}
+  finally{fs.rmSync(root,{recursive:true,force:true});}
+});
