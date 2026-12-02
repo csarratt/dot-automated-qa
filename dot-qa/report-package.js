@@ -91,7 +91,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     runId,
     createdAt:new Date().toISOString(),
     overallStatus:summary.status,
-    qaPassed:summary.passed,
+    qaPassed:opts.performance?.scope==='targeted'?false:summary.passed,
     counts:summary.counts,
     operational,
     performance:opts.performance||null,
@@ -175,10 +175,12 @@ function makePackage(runRoot, records, runId, opts = {}) {
     '<details><summary>Browser and viewport execution overview</summary>'+
     '<table><thead><tr><th>Browser</th><th>Viewport</th><th>Baseline</th>'+
     '<th>Variation</th><th>Image comparison</th><th>Video scroll</th>'+
-    '<th>Execution note</th>'+
+    
     '</tr></thead><tbody>'+quickRows+'</tbody></table></details></section>';
-  const actionable=summary.findings.filter(x=>x.status!=='NOT_TESTED');
-  const deferred=summary.findings.filter(x=>x.status==='NOT_TESTED');
+  const checkById=new Map(cases.flatMap(c=>c.checks).map(c=>[c.id,c]));
+  const deferred=summary.findings.filter(x=>x.status==='NOT_TESTED'&&checkById.get(x.id)?.implementation==='planned');
+  const actionable=summary.findings.filter(x=>!deferred.includes(x));
+  const decisionSummary='<section><h2>What needs attention</h2><p><strong>Failed checks:</strong> '+summary.counts.FAIL+' · <strong>Blocked:</strong> '+summary.counts.BLOCKED+' · <strong>Review required:</strong> '+summary.counts.REVIEW_REQUIRED+' · <strong>Not tested:</strong> '+summary.counts.NOT_TESTED+'</p><p>Execution completion is not approval to publish. Planned mandatory coverage remains outstanding; existing DOT manual review and publication controls still apply.</p></section>';
   const byKey=(rows)=>[...rows.reduce((map,x)=>{
     const key=x.id+'|'+x.status+'|'+x.severity;
     const existing=map.get(key);
@@ -318,14 +320,14 @@ function makePackage(runRoot, records, runId, opts = {}) {
     ' · '+summary.requiredPassed+' / '+summary.requiredCount+' mandatory checks passed</p>'+
     (opts.performance?.scope==='targeted'?'<p><strong>Targeted retest:</strong> This report covers only selected environments and does not certify the full testing matrix.</p>':'')+
     '<p><strong>Decision rule:</strong> FAIL overrides BLOCKED; BLOCKED overrides REVIEW REQUIRED; only a fully complete mandatory suite can PASS. NOT TESTED is never a pass.</p>'+
-    quickSummary+
+    decisionSummary+quickSummary+
     (opts.performance?'<p><strong>Execution time:</strong> '+Math.round(opts.performance.elapsedMs/1000)+' seconds · concurrency '+esc(opts.performance.concurrency)+' · '+opts.performance.sessions.reduce((n,s)=>n+(s.attempts?.length||1),0)+' session launches</p>':'')+
     (opts.performance?'<h2>Session recovery</h2><table><thead><tr><th>Environment</th><th>Experience</th><th>Initial outcome</th><th>Final outcome</th><th>Attempts</th></tr></thead><tbody>'+opts.performance.sessions.map(s=>'<tr><td>'+esc(s.key)+'</td><td>'+esc(s.mode)+'</td><td>'+esc(s.attempts?.[0]?.kind||'Not recorded')+'</td><td>'+esc(s.kind||'Not recorded')+'</td><td>'+esc(s.attempts?.length||1)+'</td></tr>').join('')+'</tbody></table>':'')+
     (opts.performance?'<h2>Resolved environments</h2><table><thead><tr><th>Browser / device</th><th>Layout</th><th>Baseline</th><th>Variation</th><th>Comparable</th></tr></thead><tbody>'+payload.environments.map(e=>'<tr><td>'+esc(e.browser)+'</td><td>'+esc(e.viewport)+'</td>'+e.experiences.map(x=>'<td>'+esc([x.device,x.os,x.browserVersion,x.viewportActual?x.viewportActual.width+"x"+x.viewportActual.height:null].filter(Boolean).join(" / ")||"Unavailable")+'</td>').join('')+'<td>'+esc(e.environmentMatch===true?'Yes':e.environmentMatch===false?'Unverified: '+e.mismatchReasons.join('; '):'Not assessed')+'</td></tr>').join('')+'</tbody></table>':'')+
     (opts.performance?'<details><summary>Rendering and Optimizely diagnostics</summary><p class="muted">Rendering equivalence does not establish exact device identity. Resource observations do not prove snippet execution.</p>'+payload.environments.map(e=>'<h4>'+esc(e.browser+' / '+e.viewport)+'</h4><p>Device identity: '+esc(e.deviceIdentity)+' · Expected variation verified: '+esc(e.assignmentVerified===true?'Yes':'No')+'</p><pre style="white-space:pre-wrap">'+esc(JSON.stringify(e.experiences,null,2))+'</pre>').join('')+'</details>':'')+
-    '<h2>Video walkthroughs</h2>'+gallery+
     '<h2>Actionable findings ('+actionable.length+')</h2>'+
     groupedTable(activeGroups,'No actionable findings detected by the implemented checks')+
+    '<h2>Video walkthroughs</h2>'+gallery+
     '<h2>Broken-image comparison</h2>'+imageRows+
     '<h2>Runtime, network and interaction observations</h2>'+runtimeSummary+
     '<h2>DOM and responsive comparisons</h2>'+comparisons+
