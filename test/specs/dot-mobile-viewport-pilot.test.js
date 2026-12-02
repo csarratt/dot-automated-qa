@@ -40,7 +40,7 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
           throw error;
         }
       }
-    const evidence=await browser.execute(()=>{
+    const readEvidence=()=>browser.execute(()=>{
       const headings=[...document.querySelectorAll('h1, main h2')]
         .filter(el=>{
           const rect=el.getBoundingClientRect();
@@ -55,6 +55,18 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
         hasBodyText:(document.body?.innerText||'').trim().length>120
       };
     });
+    let evidence;
+    try{
+      await browser.waitUntil(async()=>{
+        evidence=await readEvidence();
+        const {width,height}=evidence.viewport;
+        const matches=deviceType!=='tablet'||(orientation==='PORTRAIT'?height>width:width>height);
+        return width>0&&height>0&&matches&&evidence.hasVisibleHeading&&evidence.hasBodyText;
+      },{timeout:45000,interval:1000,timeoutMsg:'MOBILE_CONTENT_NOT_VERIFIED: expected content or orientation not ready'});
+    }catch(error){
+      console.error('Mobile content diagnostic '+JSON.stringify({mode,deviceType,orientation,evidence}));
+      throw error;
+    }
     console.log('Mobile viewport evidence '+JSON.stringify({
       mode,platform:process.env.DOT_QA_MOBILE_PLATFORM,deviceType,orientation,...evidence
     }));
