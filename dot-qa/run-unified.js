@@ -112,8 +112,8 @@ async function main(){
   if(args.includes('--only')&&!get('--only'))throw new Error('Missing --only environment');
   const tasks=selectTasks(plan(),args.includes('--only')?get('--only'):undefined);
   if(args.includes('--plan')){console.log(JSON.stringify(tasks.map(t=>({key:t.key,mode:t.mode,layouts:expected(t).length})),null,2));return;}
-  if(!args.includes('--url'))throw new Error('Use --url APPROVED_PREVIEW_URL [--concurrency 4]');
-  const url=requirePublicUsaaUrl(get('--url')).toString();
+  if(!args.includes('--url')&&!process.env.DOT_QA_REQUEST_URL)throw new Error('Use --url APPROVED_PREVIEW_URL [--concurrency 4]');
+  const url=requirePublicUsaaUrl(args.includes('--url')?get('--url'):process.env.DOT_QA_REQUEST_URL).toString();
   const expectedExperiment=args.includes('--expect-experiment')?get('--expect-experiment'):'';
   const expectedVariation=args.includes('--expect-variation')?get('--expect-variation'):'';
   if((expectedExperiment&&!/^\d{3,25}$/.test(expectedExperiment))||(expectedVariation&&(!expectedExperiment||!/^\d{3,25}$/.test(expectedVariation))))throw new Error('Invalid expected Optimizely IDs');
@@ -122,6 +122,7 @@ async function main(){
   const creds=resolveSauceCredentials();
   const rootBase=path.join(project,'qa-results','runs');fs.mkdirSync(rootBase,{recursive:true,mode:0o700});
   const root=fs.mkdtempSync(path.join(rootBase,'unified-')),runId=path.basename(root);
+  if(process.env.DOT_QA_RUN_RECEIPT)fs.writeFileSync(process.env.DOT_QA_RUN_RECEIPT,JSON.stringify({runId,root}),{flag:'wx',mode:0o600});
   const bin=path.join(project,'node_modules','.bin','wdio');
   if(!fs.existsSync(bin))throw new Error('WDIO executable not installed');
   const started=Date.now();
