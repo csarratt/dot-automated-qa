@@ -55,3 +55,19 @@ test('current profiles use Configurator dynamic capabilities without pinned Appi
     assert.equal(cap['sauce:options'].armRequired,platform==='ios'?true:undefined);
   }
 });
+
+test('tablet candidates preserve dynamic OS and native browser capabilities',()=>{
+  for(const [platform,device,browser] of [['ios','iPad Instant Simulator','Safari'],['android','Google ARM Medium Tablet Emulator','Chrome']]){
+    const cap=buildMobileCapabilities({...getProfile({platform,profile:'current',deviceType:'tablet'}),url});
+    assert.equal(cap['appium:deviceName'],device);
+    assert.equal(cap.browserName,browser);
+    assert.equal(cap['appium:platformVersion'],'current_major');
+    assert.equal(cap['sauce:options'].deviceOrientation,'PORTRAIT');
+    assert.equal(cap['sauce:options'].armRequired,platform==='ios'?true:undefined);
+    assert.equal(Object.hasOwn(cap['sauce:options'],'appiumVersion'),false);
+  }
+});
+test('unverified tablet fallback and invalid device types are rejected',()=>{
+  assert.throws(()=>getProfile({platform:'ios',deviceType:'tablet'}),/No configured/);
+  assert.throws(()=>getProfile({platform:'ios',deviceType:'watch'}),/Device type/);
+});
