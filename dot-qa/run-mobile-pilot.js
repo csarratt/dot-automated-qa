@@ -1,5 +1,5 @@
 'use strict';
-const {spawnSync}=require('node:child_process');
+const {spawn}=require('node:child_process');
 const path=require('node:path');
 const fs=require('node:fs');
 const {requirePublicUsaaUrl}=require('./url');
@@ -8,11 +8,13 @@ const {buildMobileCapabilities}=require('./mobile-pilot-capabilities');
 const {getProfile}=require('./mobile-device-profiles');
 const argv=process.argv.slice(2);
 const arg=k=>{const i=argv.indexOf(k);return i<0?undefined:argv[i+1];};
-function main(){
+async function main(){
   const platform=arg('--platform'),rawUrl=arg('--url');
   const profileName=arg('--profile')||'verified';
   const deviceType=arg('--device-type')||'phone';
   const fullQa=argv.includes('--full-qa');
+  const concurrency=argv.includes('--concurrency')?Number(arg('--concurrency')):1;
+  if(![1,2].includes(concurrency)) throw new Error('Mobile concurrency must be 1 or 2');
   if(argv.includes('--device-type')&&!arg('--device-type')) throw new Error('Missing device type');
   if(!platform||!rawUrl)
     throw new Error('Usage: node dot-qa/run-mobile-pilot.js --platform ios|android --profile verified|current [--device-type phone|tablet] [--full-qa] --url "APPROVED_PREVIEW_URL"');
@@ -36,11 +38,13 @@ function main(){
   if(fullQa) fs.mkdirSync(root,{recursive:true,mode:0o700});
   const output=fullQa?fs.mkdtempSync(path.join(root,platform+'-'+deviceType+'-')):'';
   if(fullQa) console.log('Local mobile QA evidence: '+output);
-  let failures=0;
-  for(const mode of ['baseline','variation']){
+  const started=Date.now();
+  console.log('Mobile concurrency: '+concurrency);
+  const runMode=mode=>new Promise(resolve=>{
+    const start=Date.now();
     console.log('Starting '+platform+' mobile-web viewport pilot: '+mode);
-    const result=spawnSync(wdioBin,['run',configFile,'--spec',specFile],{
-      cwd:project,stdio:'inherit',timeout:fullQa?900000:300000,
+    const child=spawn(wdioBin,['run',configFile,'--spec',specFile],{
+      cwd:project,stdio:'inherit',
       env:{...process.env,SAUCE_USERNAME:creds.username,
         SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:mode,
         DOT_QA_MOBILE_PLATFORM:platform,DOT_QA_DEVICE_TYPE:deviceType,DOT_QA_DEVICE_NAME:deviceName,
@@ -48,13 +52,17 @@ function main(){
         DOT_QA_ARM_REQUIRED:armRequired?'true':'false',
         DOT_QA_MOBILE_FULL_QA:fullQa?'true':'false',DOT_QA_OUTPUT:output}
     });
-    if(result.error||result.status!==0){
-      failures++;
-      console.error('Mobile pilot '+mode+' failed or did not complete');
-    }
-  }
-  if(failures)process.exitCode=1;
+    let expired=false;
+    const timer=setTimeout(()=>{expired=true;child.kill('SIGTERM');},fullQa?900000:300000);
+    child.once('error',()=>{clearTimeout(timer);resolve({mode,ok:false,elapsedMs:Date.now()-start});});
+    child.once('close',code=>{clearTimeout(timer);resolve({mode,ok:!expired&&code===0,elapsedMs:Date.now()-start});});
+  });
+  const results=concurrency===2?await Promise.all(['baseline','variation'].map(runMode)):[await runMode('baseline'),await runMode('variation')];
+  const timing={concurrency,elapsedMs:Date.now()-started,sessions:results};
+  console.log('Mobile execution timing '+JSON.stringify(timing));
+  if(fullQa)fs.writeFileSync(path.join(output,'timing.json'),JSON.stringify(timing,null,2),{mode:0o600});
+  if(results.some(r=>!r.ok))process.exitCode=1;
   else console.log('Mobile pilot completed both sessions. Confirm Sauce recordings and measured CSS widths before rollout.');
   if(fullQa) console.log('Review local evidence at '+output+'; no consolidated QA decision or upload was performed.');
 }
-try{main();}catch(error){console.error(error.message);process.exitCode=1;}
+main().catch(error=>{console.error(error.message);process.exitCode=1;});
