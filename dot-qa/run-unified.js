@@ -73,6 +73,7 @@ function recordsFor(root,tasks,timing){
 }
 async function main(){
   const args=process.argv.slice(2),get=k=>args[args.indexOf(k)+1];
+  if(args.includes('--only')&&!get('--only'))throw new Error('Missing --only environment');
   const tasks=selectTasks(plan(),args.includes('--only')?get('--only'):undefined);
   if(args.includes('--plan')){console.log(JSON.stringify(tasks.map(t=>({key:t.key,mode:t.mode,layouts:expected(t).length})),null,2));return;}
   if(!args.includes('--url'))throw new Error('Use --url APPROVED_PREVIEW_URL [--concurrency 4]');
@@ -88,7 +89,7 @@ async function main(){
   const bin=path.join(project,'node_modules','.bin','wdio');
   if(!fs.existsSync(bin))throw new Error('WDIO executable not installed');
   const started=Date.now();
-  console.log('Running '+tasks.length+' sessions; concurrency '+concurrency);
+  console.log('Running '+tasks.length+' sessions; concurrency '+concurrency+'; scope '+(tasks.length===16?'full':'targeted'));
   const timing=await pool(tasks,concurrency,task=>new Promise(resolve=>{
     const start=Date.now(),desktop=task.type==='desktop',p=task.profile||{};
     const env={...process.env,SAUCE_USERNAME:creds.username,SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:task.mode,DOT_QA_OUTPUT:root,
