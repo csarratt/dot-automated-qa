@@ -10,7 +10,10 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
     async function rotate(orientation){
       if(typeof browser.setOrientation!=='function')
         throw new Error('ORIENTATION_UNSUPPORTED: remote Appium command unavailable');
-      try{await browser.setOrientation(orientation);}
+      const inverted=process.env.DOT_QA_MOBILE_PLATFORM==='android'&&deviceType==='tablet';
+      const command=inverted?(orientation==='PORTRAIT'?'LANDSCAPE':'PORTRAIT'):orientation;
+      console.log('Orientation request '+JSON.stringify({mode,deviceType,requested:orientation,command}));
+      try{await browser.setOrientation(command);}
       catch(error){throw new Error('ORIENTATION_UNSUPPORTED: remote rotation to '+orientation+' failed',{cause:error});}
     }
     if(deviceType==='tablet') await rotate('PORTRAIT');
