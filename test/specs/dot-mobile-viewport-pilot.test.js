@@ -20,12 +20,21 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
       catch(error){throw new Error('ORIENTATION_UNSUPPORTED: remote rotation to '+orientation+' failed',{cause:error});}
     }
     if(deviceType==='tablet') await rotate('PORTRAIT');
-    await browser.url(mode==='baseline'?createBaselineUrl(preview):preview);
-    await browser.waitUntil(async()=>browser.execute(()=>
-      document.readyState!=='loading'&&!!document.body),{
-      timeout:45000,interval:700,
-      timeoutMsg:'Mobile browser did not expose a document body'
-    });
+    const destination=mode==='baseline'?createBaselineUrl(preview):preview;
+    async function navigate(){
+      await browser.url(destination);
+      await browser.waitUntil(async()=>browser.execute(()=>
+        document.readyState!=='loading'&&!!document.body),{
+        timeout:45000,interval:700,
+        timeoutMsg:'Mobile browser did not expose a document body'
+      });
+    }
+    try{await navigate();}
+    catch(error){
+      if(!/did not expose a document body/i.test(String(error.message)))throw error;
+      console.log('QA_NAVIGATION_RECOVERY: retrying document initialization once');
+      await navigate();
+    }
     async function collect(orientation){
       if(deviceType==='tablet'){
         let previous='';let stable=0;let last=null;
@@ -109,6 +118,7 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
       }catch(error){
         if(report.status!=='Failed')report.status='Blocked';
         report.notes.push('Interrupted during: '+(report.executionStage||'unknown'));
+        report.executionErrorKind=report.status==='Failed'?'QA_ASSERTION':'INCOMPLETE_EXECUTION';
         throw error;
       }finally{
         fs.writeFileSync(path.join(snapshots,prefix+'.json'),JSON.stringify(report,null,2),{mode:0o600});
