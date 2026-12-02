@@ -27,7 +27,7 @@ function main(){
     if(!fs.existsSync(file))throw new Error('Mobile pilot prerequisite missing: '+file);
   }
   console.log('Using WDIO config: '+configFile);
-  console.log('Selected '+platform+' '+profileName+' profile: '+deviceName+' / OS '+version+' / Appium '+appiumVersion);
+  console.log('Selected '+platform+' '+profileName+' profile: '+deviceName+' / OS '+version+' / Appium '+(appiumVersion||'automatic'));
   const creds=resolveSauceCredentials();
   let failures=0;
   for(const mode of ['baseline','variation']){
@@ -37,7 +37,7 @@ function main(){
       env:{...process.env,SAUCE_USERNAME:creds.username,
         SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:mode,
         DOT_QA_MOBILE_PLATFORM:platform,DOT_QA_DEVICE_NAME:deviceName,
-        DOT_QA_PLATFORM_VERSION:version,DOT_QA_APPIUM_VERSION:appiumVersion,
+        DOT_QA_PLATFORM_VERSION:version,DOT_QA_APPIUM_VERSION:appiumVersion||'',
         DOT_QA_ARM_REQUIRED:armRequired?'true':'false'}
     });
     if(result.error||result.status!==0){
