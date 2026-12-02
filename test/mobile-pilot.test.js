@@ -46,7 +46,11 @@ test('verified fallbacks are fixed to previously successful mobile pilots',()=>{
   assert.deepEqual([android.deviceName,android.platformVersion,android.appiumVersion],
     ['Google Pixel 8 Emulator','15.0','3.8.0']);
 });
-test('current profile requires explicit device confirmation before Sauce sessions',()=>{
-  assert.throws(()=>getProfile({platform:'ios',profile:'current'}),/No verified ios device/);
-  assert.throws(()=>getProfile({platform:'android',profile:'current'}),/No verified android device/);
+test('current profiles use Configurator dynamic capabilities without pinned Appium',()=>{
+  for(const [platform,device] of [['ios','iPhone Simulator'],['android','Google ARM Medium Phone Emulator']]){
+    const cap=buildMobileCapabilities({...getProfile({platform,profile:'current'}),url});
+    assert.equal(cap['appium:deviceName'],device);
+    assert.equal(cap['appium:platformVersion'],'current_major');
+    assert.equal(Object.hasOwn(cap['sauce:options'],'appiumVersion'),false);
+  }
 });
