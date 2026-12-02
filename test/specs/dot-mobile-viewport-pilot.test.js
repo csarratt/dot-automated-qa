@@ -86,6 +86,11 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
       fs.mkdirSync(shots,{recursive:true,mode:0o700});
       fs.mkdirSync(snapshots,{recursive:true,mode:0o700});
       const caps=browser.capabilities||{};
+      const browserVersion=await browser.execute(()=>{
+        const ua=navigator.userAgent;
+        const match=ua.match(/(?:Chrome|CriOS)\/([\d.]+)/)||ua.match(/Version\/([\d.]+)/);
+        return match?match[1]:null;
+      });
       const safe=value=>typeof value==='string'&&/^[a-zA-Z0-9 ._()-]{1,100}$/.test(value)?value:null;
       const matches=v=>v.width>0&&v.height>0&&
         (orientation==='LANDSCAPE'?v.width>v.height:v.height>v.width);
@@ -93,7 +98,8 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
         viewportTarget:'native-'+orientation.toLowerCase(),viewportActual:evidence.viewport,
         resolvedPlatformVersion:safe(String(caps.platformVersion||caps['appium:platformVersion']||'')),
         resolvedDevice:safe(caps.deviceName||caps['appium:deviceName']),
-        resolvedBrowserVersion:safe(caps.browserVersion),
+        resolvedBrowserVersion:safe(browserVersion)||safe(caps.browserVersion),
+        browserVersionSource:browserVersion?'user-agent':'session capability',
         sauceJobId:typeof browser.sessionId==='string'&&/^[a-f0-9-]{12,128}$/i.test(browser.sessionId)?browser.sessionId:null,
         status:'Blocked',checks:{},screenshots:{},notes:[]};
       try{
@@ -111,10 +117,13 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
       await browser.execute(()=>window.scrollTo(0,0));
     }
     }
-    await collect(deviceType==='tablet'?'PORTRAIT':'PORTRAIT_REQUESTED');
+    const failures=[];
+    try{await collect(deviceType==='tablet'?'PORTRAIT':'PORTRAIT_REQUESTED');}
+    catch(error){failures.push(error);}
     if(deviceType==='tablet'){
-      await rotate('LANDSCAPE');
-      await collect('LANDSCAPE');
+      try{await browser.execute(()=>window.scrollTo(0,0));await rotate('LANDSCAPE');await collect('LANDSCAPE');}
+      catch(error){failures.push(error);}
     }
+    if(failures.length)throw new Error(failures.map(e=>String(e.message).replace(/https?:\/\/[^\s]+/g,'[URL redacted]')).join('; '));
   });
 });
