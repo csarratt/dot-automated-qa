@@ -5,7 +5,7 @@
 // Do not silently choose essential-only or modify cookies with JavaScript.
 async function acceptCookies(browser) {
   const choice = async () => {
-    let buttons = await browser.$('button, [role="button"]');
+    let buttons = await browser.$$('button, [role="button"]');
     // Filter obvious non-candidates in one remote call, retaining native click and verification.
     if(process.env.DOT_QA_FAST_WALKTHROUGH==='true'){
       try{
