@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Verified fallback devices from Sauce Labs pilots; update current devices only after checking the Platform Configurator.",
+  "description": "Verified fixed fallbacks and dynamic Configurator candidates; current requires pilot validation.",
   "profiles": {
     "verified": {
       "ios": {
@@ -16,8 +16,14 @@
       }
     },
     "current": {
-      "ios": null,
-      "android": null
+      "ios": {
+        "deviceName": "iPhone Simulator",
+        "platformVersion": "current_major"
+      },
+      "android": {
+        "deviceName": "Google ARM Medium Phone Emulator",
+        "platformVersion": "current_major"
+      }
     }
   }
 }
