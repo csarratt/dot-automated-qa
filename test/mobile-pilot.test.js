@@ -12,7 +12,8 @@ test('iOS pilot requests Safari Appium without desktop capability inheritance',(
   assert.equal(cap.platformName,'iOS');
   assert.equal(cap['appium:automationName'],'XCUITest');
   assert.equal(cap['sauce:options'].tunnelName,'usaa-stage-tunnel');
-  assert.equal(cap['sauce:options'].appiumVersion,'latest');
+  assert.equal(cap['sauce:options'].appiumVersion,'2.11.3');
+  assert.equal(cap['sauce:options'].armRequired,true);
 });
 test('Android pilot requests Chrome Appium',()=>{
   const cap=make('android');
