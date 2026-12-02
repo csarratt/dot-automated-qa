@@ -141,3 +141,22 @@ test('unavailable Optimizely state is distinct from an active assignment mismatc
   assert.match(result.status,/^Unconfirmed/);
   assert.equal(result.matched,false);
 });
+
+test('operational intake requires approval, explicit scope and public URL',()=>{
+  const {validateRequest}=require('../dot-qa/run-request');
+  const r={requestId:'example-1',previewUrl:'https://www.usaa.com/example',approved:true,spa:false,authenticated:false,accessibility:false};
+  assert.equal(validateRequest(r),r);
+  for(const change of [{approved:false},{requestId:'../outside'},{authenticated:true},{spa:undefined},{previewUrl:'https://example.com'},{previewUrl:'https://rwww.usaa.com/example'}])assert.throws(()=>validateRequest({...r,...change}));
+});
+test('request adapter preserves blocked result and refuses duplicate request',()=>{
+  const {executeRequest}=require('../dot-qa/run-request');
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dot-intake-'));
+  const request={requestId:'example-2',previewUrl:'https://www.usaa.com/example',approved:true,spa:false,authenticated:false,accessibility:false};
+  try{
+    const result=executeRequest({request,workDir:dir,launch:()=>({status:1})});
+    assert.equal(result.status,'BLOCKED');assert.equal(result.qaPassed,false);
+    assert.equal(result.sharepointWriteStatus,'NOT_ATTEMPTED');
+    assert.throws(()=>executeRequest({request,workDir:dir,launch:()=>({status:0})}));
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
