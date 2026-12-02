@@ -62,6 +62,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
       browser:r.browser,viewport:r.viewport,
       baseline:byMode('baseline'),variation:byMode('variation'),
       newBrokenImages:(cmp.variationOnly||[]).length,
+      assignmentVerified:r.assignmentVerified??null,
       imageComparison:cmp.status||'NOT_TESTED',
       domComparison:r.domComparison?.status||'NOT_TESTED',
       videoEvidence:['baseline','variation'].every(mode=>
@@ -94,7 +95,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     counts:summary.counts,
     operational,
     performance:opts.performance||null,
-    environments:records.map(r=>({browser:r.browser,viewport:r.viewport,environmentMatch:r.environmentMatch??null,mismatchReasons:r.environmentMismatchReasons||[],experiences:['baseline','variation'].map(mode=>({mode,viewportActual:r[mode]?.page?.viewport||null,device:r[mode]?.resolvedDevice||null,os:r[mode]?.resolvedPlatformVersion||null,browserVersion:r[mode]?.resolvedBrowserVersion||null}))})),
+    environments:records.map(r=>({browser:r.browser,viewport:r.viewport,environmentMatch:r.environmentMatch??null,deviceIdentity:r.deviceIdentity||'NOT_ASSESSED',assignmentVerified:r.assignmentVerified??null,mismatchReasons:r.environmentMismatchReasons||[],experiences:['baseline','variation'].map(mode=>({mode,viewportActual:r[mode]?.page?.viewport||null,device:r[mode]?.resolvedDevice||null,os:r[mode]?.resolvedPlatformVersion||null,browserVersion:r[mode]?.resolvedBrowserVersion||null,renderingFingerprint:r[mode]?.page?.renderingFingerprint||null,optimizelyDiagnostics:r[mode]?.optimizely?Object.fromEntries(['sdkPresent','sdkQueue','sdkAvailable','stateAvailable','experimentStateApi','campaignStateApi','snippetElementPresent','snippetResourceObserved','stateReadError'].map(k=>[k,r[mode].optimizely[k]??null])):null}))})),
     requiredCount:summary.requiredCount,
     requiredPassed:summary.requiredPassed,
     cases,
@@ -166,7 +167,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
   const quickSummary='<section class="qa-overview"><h2>Run at a glance</h2>'+
     '<p><strong>Browser execution:</strong> '+operational.experiencesCompleted+
     ' / '+operational.experiencesExpected+' experiences completed'+
-    ' · <strong>New broken image resources in variation:</strong> '+
+    ' · <strong>Candidate new broken image resources in variation:</strong> '+
     operational.newBrokenImageRegressions+
     ' · <strong>Mandatory QA:</strong> '+summary.requiredPassed+
     ' / '+summary.requiredCount+' checks passed</p>'+
@@ -225,7 +226,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
       esc(x.visible?'Visible':'Not visibly rendered')+'</td><td>'+
       esc(x.width)+' × '+esc(x.height)+'</td></tr>').join('');
     return '<details><summary>'+esc(r.browser)+' · '+esc(r.viewport)+' · '+
-      esc(cmp.status||'NOT_TESTED')+' · '+esc(cmp.message||'No comparison available')+
+      esc(cmp.status||'NOT_TESTED')+' · '+esc(cmp.message||'No comparison available')+' · '+esc(cmp.attribution||'Attribution not assessed')+
       '</summary><p>Shared: '+(cmp.shared||[]).length+
       ' · New in variation: '+(cmp.variationOnly||[]).length+
       ' · Baseline only: '+(cmp.baselineOnly||[]).length+'</p>'+
@@ -318,9 +319,10 @@ function makePackage(runRoot, records, runId, opts = {}) {
     (opts.performance?.scope==='targeted'?'<p><strong>Targeted retest:</strong> This report covers only selected environments and does not certify the full testing matrix.</p>':'')+
     '<p><strong>Decision rule:</strong> FAIL overrides BLOCKED; BLOCKED overrides REVIEW REQUIRED; only a fully complete mandatory suite can PASS. NOT TESTED is never a pass.</p>'+
     quickSummary+
-    (opts.performance?'<p><strong>Execution time:</strong> '+Math.round(opts.performance.elapsedMs/1000)+' seconds · concurrency '+esc(opts.performance.concurrency)+' · '+opts.performance.sessions.length+' session launches</p>':'')+
+    (opts.performance?'<p><strong>Execution time:</strong> '+Math.round(opts.performance.elapsedMs/1000)+' seconds · concurrency '+esc(opts.performance.concurrency)+' · '+opts.performance.sessions.reduce((n,s)=>n+(s.attempts?.length||1),0)+' session launches</p>':'')+
     (opts.performance?'<h2>Session recovery</h2><table><thead><tr><th>Environment</th><th>Experience</th><th>Initial outcome</th><th>Final outcome</th><th>Attempts</th></tr></thead><tbody>'+opts.performance.sessions.map(s=>'<tr><td>'+esc(s.key)+'</td><td>'+esc(s.mode)+'</td><td>'+esc(s.attempts?.[0]?.kind||'Not recorded')+'</td><td>'+esc(s.kind||'Not recorded')+'</td><td>'+esc(s.attempts?.length||1)+'</td></tr>').join('')+'</tbody></table>':'')+
     (opts.performance?'<h2>Resolved environments</h2><table><thead><tr><th>Browser / device</th><th>Layout</th><th>Baseline</th><th>Variation</th><th>Comparable</th></tr></thead><tbody>'+payload.environments.map(e=>'<tr><td>'+esc(e.browser)+'</td><td>'+esc(e.viewport)+'</td>'+e.experiences.map(x=>'<td>'+esc([x.device,x.os,x.browserVersion,x.viewportActual?x.viewportActual.width+"x"+x.viewportActual.height:null].filter(Boolean).join(" / ")||"Unavailable")+'</td>').join('')+'<td>'+esc(e.environmentMatch===true?'Yes':e.environmentMatch===false?'Unverified: '+e.mismatchReasons.join('; '):'Not assessed')+'</td></tr>').join('')+'</tbody></table>':'')+
+    (opts.performance?'<details><summary>Rendering and Optimizely diagnostics</summary><p class="muted">Rendering equivalence does not establish exact device identity. Resource observations do not prove snippet execution.</p>'+payload.environments.map(e=>'<h4>'+esc(e.browser+' / '+e.viewport)+'</h4><p>Device identity: '+esc(e.deviceIdentity)+' · Expected variation verified: '+esc(e.assignmentVerified===true?'Yes':'No')+'</p><pre style="white-space:pre-wrap">'+esc(JSON.stringify(e.experiences,null,2))+'</pre>').join('')+'</details>':'')+
     '<h2>Video walkthroughs</h2>'+gallery+
     '<h2>Actionable findings ('+actionable.length+')</h2>'+
     groupedTable(activeGroups,'No actionable findings detected by the implemented checks')+
