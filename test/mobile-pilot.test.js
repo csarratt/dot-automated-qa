@@ -2,9 +2,10 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {buildMobileCapabilities}=require('../dot-qa/mobile-pilot-capabilities');
+const {getProfile}=require('../dot-qa/mobile-device-profiles');
 const url='https://rwww.usaa.com/insurance/life';
 const make=(platform='ios')=>buildMobileCapabilities({
-  platform,deviceName:'Test Simulator',platformVersion:'18.0',url
+  ...getProfile({platform}),url
 });
 test('iOS pilot requests Safari Appium without desktop capability inheritance',()=>{
   const cap=make();
@@ -23,16 +24,29 @@ test('Android pilot requests Chrome Appium',()=>{
   assert.equal(cap['sauce:options'].deviceOrientation,'PORTRAIT');
 });
 test('public URL does not inherit staging tunnel',()=>{
-  const cap=buildMobileCapabilities({platform:'ios',deviceName:'Test Simulator',
-    platformVersion:'18',url:'https://www.usaa.com/insurance/life',
+  const cap=buildMobileCapabilities({...getProfile({platform:'ios'}),
+    url:'https://www.usaa.com/insurance/life',
     sauceOptions:{tunnelName:'stale',tunnelOwner:'stale'}});
   assert.equal(cap['sauce:options'].tunnelName,undefined);
   assert.equal(cap['sauce:options'].tunnelOwner,undefined);
 });
 test('reject invalid device selections',()=>{
   assert.throws(()=>buildMobileCapabilities({platform:'ios',deviceName:'',
-    platformVersion:'18',url}),/exact virtual device/);
+    platformVersion:'18',appiumVersion:'2.11.3',url}),/exact virtual device/);
   assert.throws(()=>buildMobileCapabilities({platform:'ios',deviceName:'iPhone',
-    platformVersion:'latest',url}),/specific mobile OS/);
+    platformVersion:'latest',appiumVersion:'2.11.3',url}),/specific mobile OS/);
   assert.throws(()=>make('windows'),/ios or android/);
+});
+
+test('verified fallbacks are fixed to previously successful mobile pilots',()=>{
+  const ios=getProfile({platform:'ios'});
+  const android=getProfile({platform:'android'});
+  assert.deepEqual([ios.deviceName,ios.platformVersion,ios.appiumVersion],
+    ['iPhone 16 Simulator','18.6','2.11.3']);
+  assert.deepEqual([android.deviceName,android.platformVersion,android.appiumVersion],
+    ['Google Pixel 8 Emulator','15.0','3.8.0']);
+});
+test('current profile requires explicit device confirmation before Sauce sessions',()=>{
+  assert.throws(()=>getProfile({platform:'ios',profile:'current'}),/No verified ios device/);
+  assert.throws(()=>getProfile({platform:'android',profile:'current'}),/No verified android device/);
 });
