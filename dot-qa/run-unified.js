@@ -15,6 +15,16 @@ function plan(){
   const mobile=['ios','android'].flatMap(platform=>['phone','tablet'].map(type=>({key:platform+'-'+type,browser:platform==='ios'?'safari':'chrome',platform,type,profile:getProfile({platform,profile:'current',deviceType:type})})));
   return [...desktop,...mobile].flatMap(target=>modes.map(mode=>({...target,mode})));
 }
+function sessionName(task){
+  const labels={'desktop-chrome':'Desktop Chrome','desktop-microsoftedge':'Desktop Edge','desktop-firefox':'Desktop Firefox','desktop-safari':'Desktop Safari','ios-phone':'iPhone Safari','ios-tablet':'iPad Safari','android-phone':'Android Chrome','android-tablet':'Android Tablet Chrome'};
+  return 'DOT QA - '+labels[task.key]+' - '+(task.mode==='baseline'?'Baseline':'Variation');
+}
+function selectTasks(tasks,value){
+  if(value===undefined)return tasks;
+  const keys=value.split(',').map(x=>x.trim());
+  if(!keys.length||keys.some(k=>!tasks.some(t=>t.key===k)))throw new Error('Unknown environment in --only');
+  return tasks.filter(t=>keys.includes(t.key));
+}
 function expected(task){
   if(task.type==='desktop')return [{key:task.key,browser:task.browser,viewport:task.viewport,file:task.browser+'-'+task.mode+'-'+task.viewport}];
   return (task.type==='tablet'?['portrait','landscape']:['portrait-requested']).map(o=>({key:task.key+'-'+o,browser:task.browser+' / '+task.platform+' '+task.type,viewport:'native '+o.replace('-requested',''),file:task.key+'-'+o+'-'+task.mode}));
@@ -43,7 +53,7 @@ function recordsFor(root,tasks,timing){
     for(const e of expected(task)){
       const row=map.get(e.key)||{browser:e.browser,viewport:e.viewport};
       const snap=readSnapshot(root,e.file);
-      if(!execution?.ok&&snap.status!=='Failed'&&snap.status!=='Not executed'){snap.status='Blocked';snap.notes=[...(snap.notes||[]),'Launcher did not complete successfully'];}
+      if(!execution?.ok&&snap.status!=='Failed'&&snap.status!=='Not executed'&&!(task.type==='tablet'&&snap.status==='Passed with review'&&expected(task).some(other=>other.file!==e.file&&readSnapshot(root,other.file).status==='Failed'))){snap.status='Blocked';snap.notes=[...(snap.notes||[]),'Launcher did not complete successfully'];}
       row[task.mode]=snap;map.set(e.key,row);
     }
   }
@@ -63,7 +73,7 @@ function recordsFor(root,tasks,timing){
 }
 async function main(){
   const args=process.argv.slice(2),get=k=>args[args.indexOf(k)+1];
-  const tasks=plan();
+  const tasks=selectTasks(plan(),args.includes('--only')?get('--only'):undefined);
   if(args.includes('--plan')){console.log(JSON.stringify(tasks.map(t=>({key:t.key,mode:t.mode,layouts:expected(t).length})),null,2));return;}
   if(!args.includes('--url'))throw new Error('Use --url APPROVED_PREVIEW_URL [--concurrency 4]');
   const url=requirePublicUsaaUrl(get('--url')).toString();
@@ -84,7 +94,7 @@ async function main(){
     const env={...process.env,SAUCE_USERNAME:creds.username,SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:task.mode,DOT_QA_OUTPUT:root,
       DOT_QA_WIDTH:'1366',DOT_QA_HEIGHT:'768',DOT_QA_BROWSERS:task.browser,DOT_QA_VIEWPORT_METHOD:'auto',
       DOT_QA_MOBILE_PLATFORM:task.platform||'',DOT_QA_DEVICE_TYPE:task.type,DOT_QA_DEVICE_NAME:p.deviceName||'',DOT_QA_PLATFORM_VERSION:p.platformVersion||'',DOT_QA_APPIUM_VERSION:p.appiumVersion||'',DOT_QA_ARM_REQUIRED:p.armRequired?'true':'false',DOT_QA_MOBILE_FULL_QA:desktop?'false':'true',
-      DOT_QA_EXPECT_EXPERIMENT:expectedExperiment,DOT_QA_EXPECT_VARIATION:expectedVariation,DOT_QA_FAST_WALKTHROUGH:'true'};
+      DOT_QA_EXPECT_EXPERIMENT:expectedExperiment,DOT_QA_EXPECT_VARIATION:expectedVariation,DOT_QA_FAST_WALKTHROUGH:'true',DOT_QA_SESSION_NAME:sessionName(task),DOT_QA_BUILD_ID:'DOT QA - '+runId};
     console.log('Starting '+task.key+' '+task.mode);
     const logDir=path.join(root,'logs');fs.mkdirSync(logDir,{recursive:true,mode:0o700});
     const log=fs.openSync(path.join(logDir,task.key+'-'+task.mode+'.log'),'w',0o600);
@@ -96,12 +106,12 @@ async function main(){
   }));
   const records=recordsFor(root,tasks,timing);
   fs.writeFileSync(path.join(root,'report.json'),JSON.stringify({runId,records},null,2),{mode:0o600});
-  const performance={elapsedMs:Date.now()-started,concurrency,sessions:timing};
+  const performance={elapsedMs:Date.now()-started,concurrency,sessions:timing,scope:tasks.length===16?'full':'targeted'};
   fs.writeFileSync(path.join(root,'timing.json'),JSON.stringify(performance,null,2),{mode:0o600});
   const pkg=makePackage(root,records,runId,{performance,profile:{spa:args.includes('--spa'),authenticated:args.includes('--authenticated'),accessibility:args.includes('--accessibility')}});
   console.log('Report: '+path.join(pkg.root,'index.html'));
   console.log('QA decision: '+pkg.summary.status+'; elapsed '+Math.round(performance.elapsedMs/1000)+'s');
   if(timing.some(t=>!t.ok)||['FAIL','BLOCKED'].includes(pkg.summary.status))process.exitCode=1;
 }
-module.exports={plan,expected,pool,pairCompatible,recordsFor};
+module.exports={plan,expected,pool,pairCompatible,recordsFor,sessionName,selectTasks};
 if(require.main===module)main().catch(e=>{console.error(String(e.message).replace(/https?:\/\/[^\s]+/g,'[URL redacted]'));process.exitCode=1;});
