@@ -17,7 +17,7 @@
     },
     "current": {
       "ios": {
-        "deviceName": "iPhone Simulator",
+        "deviceName": "iPhone Instant Simulator",
         "platformVersion": "current_major"
       },
       "android": {
