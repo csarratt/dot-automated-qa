@@ -12,7 +12,7 @@ function buildMobileCapabilities({platform,deviceName,platformVersion,url,sauceO
   if(typeof platformVersion!=='string'||!/^[0-9]+(?:\.[0-9]+){0,2}$/.test(platformVersion))
     throw new Error('Use a specific mobile OS version from Sauce Labs Platform Configurator');
   const target=requireSupportedUsaaUrl(url);
-  const options={...sauceOptions,appiumVersion:'latest',recordVideo:true,
+  const options={...sauceOptions,appiumVersion:'2.11.3',recordVideo:true,armRequired:true,deviceOrientation:'PORTRAIT',
     name:'DOT mobile responsive pilot: '+platform};
   delete options.tunnelName;
   delete options.tunnelOwner;
