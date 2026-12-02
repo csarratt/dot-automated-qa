@@ -104,4 +104,4 @@ async function main(){
   if(timing.some(t=>!t.ok)||['FAIL','BLOCKED'].includes(pkg.summary.status))process.exitCode=1;
 }
 module.exports={plan,expected,pool,pairCompatible,recordsFor};
-if(require.main===module)main().catch(e=>{console.error(String(e.message).replace(/https?:\\/\\/[^\\s]+/g,'[URL redacted]'));process.exitCode=1;});
+if(require.main===module)main().catch(e=>{console.error(String(e.message).replace(/https?:\/\/[^\s]+/g,'[URL redacted]'));process.exitCode=1;});
