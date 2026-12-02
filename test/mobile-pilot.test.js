@@ -102,3 +102,13 @@ test('missing unified evidence remains blocked in report matrix',()=>{
   try{const records=recordsFor(root,plan(),[]);assert.equal(records.length,10);assert.equal(aggregate(makeMatrix(records)).status,'BLOCKED');}
   finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('unified session names distinguish platform and experience',()=>{
+  const {plan,sessionName,selectTasks}=require('../dot-qa/run-unified');
+  const tasks=plan();
+  assert.equal(new Set(tasks.map(sessionName)).size,16);
+  const ipad=selectTasks(tasks,'ios-tablet');
+  assert.equal(ipad.length,2);
+  assert.equal(sessionName(ipad[0]),'DOT QA - iPad Safari - Baseline');
+  assert.throws(()=>selectTasks(tasks,'unknown'),/Unknown environment/);
+});
