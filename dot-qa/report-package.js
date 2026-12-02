@@ -94,7 +94,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     counts:summary.counts,
     operational,
     performance:opts.performance||null,
-    environments:records.map(r=>({browser:r.browser,viewport:r.viewport,environmentMatch:r.environmentMatch??null,experiences:['baseline','variation'].map(mode=>({mode,viewportActual:r[mode]?.page?.viewport||null,device:r[mode]?.resolvedDevice||null,os:r[mode]?.resolvedPlatformVersion||null,browserVersion:r[mode]?.resolvedBrowserVersion||null}))})),
+    environments:records.map(r=>({browser:r.browser,viewport:r.viewport,environmentMatch:r.environmentMatch??null,mismatchReasons:r.environmentMismatchReasons||[],experiences:['baseline','variation'].map(mode=>({mode,viewportActual:r[mode]?.page?.viewport||null,device:r[mode]?.resolvedDevice||null,os:r[mode]?.resolvedPlatformVersion||null,browserVersion:r[mode]?.resolvedBrowserVersion||null}))})),
     requiredCount:summary.requiredCount,
     requiredPassed:summary.requiredPassed,
     cases,
@@ -319,7 +319,8 @@ function makePackage(runRoot, records, runId, opts = {}) {
     '<p><strong>Decision rule:</strong> FAIL overrides BLOCKED; BLOCKED overrides REVIEW REQUIRED; only a fully complete mandatory suite can PASS. NOT TESTED is never a pass.</p>'+
     quickSummary+
     (opts.performance?'<p><strong>Execution time:</strong> '+Math.round(opts.performance.elapsedMs/1000)+' seconds · concurrency '+esc(opts.performance.concurrency)+' · '+opts.performance.sessions.length+' session launches</p>':'')+
-    (opts.performance?'<h2>Resolved environments</h2><table><thead><tr><th>Browser / device</th><th>Layout</th><th>Baseline</th><th>Variation</th><th>Comparable</th></tr></thead><tbody>'+payload.environments.map(e=>'<tr><td>'+esc(e.browser)+'</td><td>'+esc(e.viewport)+'</td>'+e.experiences.map(x=>'<td>'+esc([x.device,x.os,x.browserVersion,x.viewportActual?x.viewportActual.width+"x"+x.viewportActual.height:null].filter(Boolean).join(" / ")||"Unavailable")+'</td>').join('')+'<td>'+esc(e.environmentMatch===true?'Yes':e.environmentMatch===false?'Unverified':'Not assessed')+'</td></tr>').join('')+'</tbody></table>':'')+
+    (opts.performance?'<h2>Session recovery</h2><table><thead><tr><th>Environment</th><th>Experience</th><th>Initial outcome</th><th>Final outcome</th><th>Attempts</th></tr></thead><tbody>'+opts.performance.sessions.map(s=>'<tr><td>'+esc(s.key)+'</td><td>'+esc(s.mode)+'</td><td>'+esc(s.attempts?.[0]?.kind||'Not recorded')+'</td><td>'+esc(s.kind||'Not recorded')+'</td><td>'+esc(s.attempts?.length||1)+'</td></tr>').join('')+'</tbody></table>':'')+
+    (opts.performance?'<h2>Resolved environments</h2><table><thead><tr><th>Browser / device</th><th>Layout</th><th>Baseline</th><th>Variation</th><th>Comparable</th></tr></thead><tbody>'+payload.environments.map(e=>'<tr><td>'+esc(e.browser)+'</td><td>'+esc(e.viewport)+'</td>'+e.experiences.map(x=>'<td>'+esc([x.device,x.os,x.browserVersion,x.viewportActual?x.viewportActual.width+"x"+x.viewportActual.height:null].filter(Boolean).join(" / ")||"Unavailable")+'</td>').join('')+'<td>'+esc(e.environmentMatch===true?'Yes':e.environmentMatch===false?'Unverified: '+e.mismatchReasons.join('; '):'Not assessed')+'</td></tr>').join('')+'</tbody></table>':'')+
     '<h2>Video walkthroughs</h2>'+gallery+
     '<h2>Actionable findings ('+actionable.length+')</h2>'+
     groupedTable(activeGroups,'No actionable findings detected by the implemented checks')+
