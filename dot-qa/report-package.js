@@ -132,7 +132,8 @@ function makePackage(runRoot, records, runId, opts = {}) {
   const sharepoint = {
     schemaVersion:'2.0',
     runId, completedAt:payload.createdAt,
-    qaPassed:summary.passed, status:summary.status,
+    qaPassed:opts.performance?.scope==='targeted'?false:summary.passed, status:opts.performance?.scope==='targeted'&&summary.passed?'REVIEW_REQUIRED':summary.status,
+    scope:opts.performance?.scope||'legacy',
     executionComplete:operational.executionComplete,
     experiencesCompleted:operational.experiencesCompleted,
     experiencesExpected:operational.experiencesExpected,
@@ -314,6 +315,7 @@ function makePackage(runRoot, records, runId, opts = {}) {
     esc(summary.status)+'</strong> · QA passed: '+(summary.passed?'Yes':'No')+'</p>'+
     '<p class="muted">Execution '+esc(runId)+' · '+esc(payload.createdAt)+
     ' · '+summary.requiredPassed+' / '+summary.requiredCount+' mandatory checks passed</p>'+
+    (opts.performance?.scope==='targeted'?'<p><strong>Targeted retest:</strong> This report covers only selected environments and does not certify the full testing matrix.</p>':'')+
     '<p><strong>Decision rule:</strong> FAIL overrides BLOCKED; BLOCKED overrides REVIEW REQUIRED; only a fully complete mandatory suite can PASS. NOT TESTED is never a pass.</p>'+
     quickSummary+
     (opts.performance?'<p><strong>Execution time:</strong> '+Math.round(opts.performance.elapsedMs/1000)+' seconds · concurrency '+esc(opts.performance.concurrency)+' · '+opts.performance.sessions.length+' session launches</p>':'')+
