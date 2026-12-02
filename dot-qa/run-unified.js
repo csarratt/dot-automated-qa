@@ -17,7 +17,7 @@ function plan(){
 }
 function expected(task){
   if(task.type==='desktop')return [{key:task.key,browser:task.browser,viewport:task.viewport,file:task.browser+'-'+task.mode+'-'+task.viewport}];
-  return (task.type==='tablet'?['portrait','landscape']:['portrait_requested']).map(o=>({key:task.key+'-'+o,browser:task.browser+' / '+task.platform+' '+task.type,viewport:'native '+o.replace('_requested',''),file:task.key+'-'+o+'-'+task.mode}));
+  return (task.type==='tablet'?['portrait','landscape']:['portrait-requested']).map(o=>({key:task.key+'-'+o,browser:task.browser+' / '+task.platform+' '+task.type,viewport:'native '+o.replace('-requested',''),file:task.key+'-'+o+'-'+task.mode}));
 }
 async function pool(tasks,limit,work){
   if(!Number.isInteger(limit)||limit<1||limit>16)throw new Error('Concurrency must be 1–16');
@@ -31,6 +31,7 @@ function readSnapshot(root,file){
 }
 function pairCompatible(a,b){
   if(!a.page||!b.page)return false;
+  if(a.status==='Blocked'||b.status==='Blocked'||a.status==='Not executed'||b.status==='Not executed')return false;
   if(!a.platform&&!b.platform)return true;
   const keys=['resolvedPlatformVersion','resolvedDevice','resolvedBrowserVersion'];
   return keys.every(k=>a[k]&&a[k]===b[k])&&a.page.viewport.width===b.page.viewport.width&&a.page.viewport.height===b.page.viewport.height;
@@ -50,7 +51,7 @@ function recordsFor(root,tasks,timing){
     const a=row.baseline,b=row.variation;
     const compatible=pairCompatible(a,b);
     if(!compatible){
-      if(a.page&&b.page){b.checks.viewport='Needs review';b.notes=[...(b.notes||[]),'Resolved mobile device, OS, browser or viewport could not be matched'];}
+      if(a.page&&b.page){if(b.checks.viewport!=='Failed')b.checks.viewport='Needs review';b.notes=[...(b.notes||[]),'Resolved mobile device, OS, browser or viewport could not be matched'];}
       return {...row,environmentMatch:false,imageComparison:{status:'NOT_TESTED',message:'Comparable environments not verified'},domComparison:{status:'NOT_TESTED'}};
     }
     const imageComparison=compareImageEvidence(a,b);
@@ -66,6 +67,9 @@ async function main(){
   if(args.includes('--plan')){console.log(JSON.stringify(tasks.map(t=>({key:t.key,mode:t.mode,layouts:expected(t).length})),null,2));return;}
   if(!args.includes('--url'))throw new Error('Use --url APPROVED_PREVIEW_URL [--concurrency 4]');
   const url=requirePublicUsaaUrl(get('--url')).toString();
+  const expectedExperiment=args.includes('--expect-experiment')?get('--expect-experiment'):'';
+  const expectedVariation=args.includes('--expect-variation')?get('--expect-variation'):'';
+  if((expectedExperiment&&!/^\d{3,25}$/.test(expectedExperiment))||(expectedVariation&&(!expectedExperiment||!/^\d{3,25}$/.test(expectedVariation))))throw new Error('Invalid expected Optimizely IDs');
   const concurrency=args.includes('--concurrency')?Number(get('--concurrency')):4;
   if(!Number.isInteger(concurrency)||concurrency<1||concurrency>16)throw new Error('Concurrency must be 1–16');
   const creds=resolveSauceCredentials();
@@ -80,11 +84,11 @@ async function main(){
     const env={...process.env,SAUCE_USERNAME:creds.username,SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:task.mode,DOT_QA_OUTPUT:root,
       DOT_QA_WIDTH:'1366',DOT_QA_HEIGHT:'768',DOT_QA_BROWSERS:task.browser,DOT_QA_VIEWPORT_METHOD:'auto',
       DOT_QA_MOBILE_PLATFORM:task.platform||'',DOT_QA_DEVICE_TYPE:task.type,DOT_QA_DEVICE_NAME:p.deviceName||'',DOT_QA_PLATFORM_VERSION:p.platformVersion||'',DOT_QA_APPIUM_VERSION:p.appiumVersion||'',DOT_QA_ARM_REQUIRED:p.armRequired?'true':'false',DOT_QA_MOBILE_FULL_QA:desktop?'false':'true',
-      DOT_QA_EXPECT_EXPERIMENT:'',DOT_QA_EXPECT_VARIATION:'',DOT_QA_FAST_WALKTHROUGH:'true'};
+      DOT_QA_EXPECT_EXPERIMENT:expectedExperiment,DOT_QA_EXPECT_VARIATION:expectedVariation,DOT_QA_FAST_WALKTHROUGH:'true'};
     console.log('Starting '+task.key+' '+task.mode);
     const child=spawn(bin,['run',path.join(project,'dot-qa',desktop?'wdio-environment.conf.mjs':'wdio-mobile-pilot.conf.js'),'--spec',path.join(project,'test/specs',desktop?'dot-experiment.test.js':'dot-mobile-viewport-pilot.test.js')],{cwd:project,env,stdio:['ignore','ignore','ignore']});
-    let expired=false;const timer=setTimeout(()=>{expired=true;child.kill('SIGTERM');},900000);
-    const finish=ok=>{clearTimeout(timer);const item={key:task.key,mode:task.mode,ok,elapsedMs:Date.now()-start};console.log('Finished '+task.key+' '+task.mode+' '+(ok?'completed':'failed/incomplete')+' '+Math.round(item.elapsedMs/1000)+'s');resolve(item);};
+    let expired=false,finished=false;const timer=setTimeout(()=>{expired=true;child.kill('SIGTERM');},900000);
+    const finish=ok=>{if(finished)return;finished=true;clearTimeout(timer);const item={key:task.key,mode:task.mode,ok,elapsedMs:Date.now()-start};console.log('Finished '+task.key+' '+task.mode+' '+(ok?'completed':'failed/incomplete')+' '+Math.round(item.elapsedMs/1000)+'s');resolve(item);};
     child.once('error',()=>finish(false));child.once('close',code=>finish(!expired&&code===0));
   }));
   const records=recordsFor(root,tasks,timing);
