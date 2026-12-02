@@ -5,15 +5,20 @@ const fs=require('node:fs');
 const {requirePublicUsaaUrl}=require('./url');
 const {resolveSauceCredentials}=require('./sauce-credentials');
 const {buildMobileCapabilities}=require('./mobile-pilot-capabilities');
+const {getProfile}=require('./mobile-device-profiles');
 const argv=process.argv.slice(2);
 const arg=k=>{const i=argv.indexOf(k);return i<0?undefined:argv[i+1];};
 function main(){
-  const platform=arg('--platform'),deviceName=arg('--device-name');
-  const version=arg('--os-version'),rawUrl=arg('--url');
-  if(!platform||!deviceName||!version||!rawUrl)
-    throw new Error('Usage: node dot-qa/run-mobile-pilot.js --platform ios|android --device-name "SAUCE VIRTUAL DEVICE" --os-version "OS VERSION" --url "APPROVED_PREVIEW_URL"');
+  const platform=arg('--platform'),rawUrl=arg('--url');
+  const profileName=arg('--profile')||'verified';
+  if(!platform||!rawUrl)
+    throw new Error('Usage: node dot-qa/run-mobile-pilot.js --platform ios|android --profile verified|current --url "APPROVED_PREVIEW_URL"');
+  if(argv.includes('--device-name')||argv.includes('--os-version'))
+    throw new Error('Device selections now come from dot-qa/mobile-devices.json');
+  const choice=getProfile({platform,profile:profileName});
+  const {deviceName,platformVersion:version,appiumVersion,armRequired}=choice;
   const url=requirePublicUsaaUrl(rawUrl).toString();
-  buildMobileCapabilities({platform,deviceName,platformVersion:version,url});
+  buildMobileCapabilities({platform,deviceName,platformVersion:version,appiumVersion,armRequired,url});
   const project=path.resolve(__dirname,'..');
   const configFile=path.resolve(__dirname,'wdio-mobile-pilot.conf.js');
   const specFile=path.resolve(project,'test/specs/dot-mobile-viewport-pilot.test.js');
@@ -22,6 +27,7 @@ function main(){
     if(!fs.existsSync(file))throw new Error('Mobile pilot prerequisite missing: '+file);
   }
   console.log('Using WDIO config: '+configFile);
+  console.log('Selected '+platform+' '+profileName+' profile: '+deviceName+' / OS '+version+' / Appium '+appiumVersion);
   const creds=resolveSauceCredentials();
   let failures=0;
   for(const mode of ['baseline','variation']){
@@ -31,7 +37,8 @@ function main(){
       env:{...process.env,SAUCE_USERNAME:creds.username,
         SAUCE_ACCESS_KEY:creds.accessKey,DOT_QA_URL:url,DOT_QA_MODE:mode,
         DOT_QA_MOBILE_PLATFORM:platform,DOT_QA_DEVICE_NAME:deviceName,
-        DOT_QA_PLATFORM_VERSION:version}
+        DOT_QA_PLATFORM_VERSION:version,DOT_QA_APPIUM_VERSION:appiumVersion,
+        DOT_QA_ARM_REQUIRED:armRequired?'true':'false'}
     });
     if(result.error||result.status!==0){
       failures++;
