@@ -6,23 +6,36 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
     if(!['baseline','variation'].includes(mode))
       throw new Error('Pilot mode must be baseline or variation');
     const preview=requirePublicUsaaUrl(process.env.DOT_QA_URL).toString();
+    const deviceType=process.env.DOT_QA_DEVICE_TYPE||'phone';
+    async function rotate(orientation){
+      if(typeof browser.setOrientation!=='function')
+        throw new Error('ORIENTATION_UNSUPPORTED: remote Appium command unavailable');
+      try{await browser.setOrientation(orientation);}
+      catch(error){throw new Error('ORIENTATION_UNSUPPORTED: remote rotation to '+orientation+' failed',{cause:error});}
+    }
+    if(deviceType==='tablet') await rotate('PORTRAIT');
     await browser.url(mode==='baseline'?createBaselineUrl(preview):preview);
     await browser.waitUntil(async()=>browser.execute(()=>
       document.readyState!=='loading'&&!!document.body),{
       timeout:45000,interval:700,
       timeoutMsg:'Mobile browser did not expose a document body'
     });
-    const deviceType=process.env.DOT_QA_DEVICE_TYPE||'phone';
     async function collect(orientation){
       if(deviceType==='tablet'){
-        let previous='';let stable=0;
+        let previous='';let stable=0;let last=null;
+        try{
         await browser.waitUntil(async()=>{
           const v=await browser.execute(()=>({width:window.innerWidth,height:window.innerHeight}));
+          last=v;
           const matches=orientation==='PORTRAIT'?v.height>v.width:v.width>v.height;
           const key=v.width+'x'+v.height;
           stable=matches?(key===previous?stable+1:1):0;previous=key;
           return stable>=3;
         },{timeout:20000,interval:500,timeoutMsg:'ORIENTATION_NOT_VERIFIED: '+orientation+' CSS viewport did not stabilize'});
+        }catch(error){
+          console.error('Orientation diagnostic '+JSON.stringify({mode,deviceType,orientation,lastViewport:last}));
+          throw error;
+        }
       }
     const evidence=await browser.execute(()=>{
       const headings=[...document.querySelectorAll('h1, main h2')]
@@ -49,9 +62,7 @@ describe('DOT mobile virtual browser responsive viewport pilot',()=>{
     }
     await collect(deviceType==='tablet'?'PORTRAIT':'PORTRAIT_REQUESTED');
     if(deviceType==='tablet'){
-      if(typeof browser.setOrientation!=='function') throw new Error('ORIENTATION_UNSUPPORTED: remote Appium command unavailable');
-      try{await browser.setOrientation('LANDSCAPE');}
-      catch(error){throw new Error('ORIENTATION_UNSUPPORTED: remote rotation failed',{cause:error});}
+      await rotate('LANDSCAPE');
       await collect('LANDSCAPE');
     }
   });
