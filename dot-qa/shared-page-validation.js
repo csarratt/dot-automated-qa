@@ -184,9 +184,22 @@ async function validatePage({browser,report,mode,prefix,shots,viewportMatches,re
         await waitForRenderedPage(browser, readinessTimeout);
       }
       report.executionStage = 'page-inspection';
+      report.executionStage = 'assignment-readiness';
+      const started=Date.now();
+      let attempts=0;
+      let state;
+      do {
+        state=await inspectOptimizelyState(browser);
+        attempts++;
+        const result=validateVariationIdentity(state,mode,expectedExperiment,expectedVariation);
+        if(mode==='baseline'||result.matched!==false||Date.now()-started>=30000)break;
+        await browser.pause(1000);
+      } while(true);
+      report.assignmentReadiness={attempts,elapsedMs:Date.now()-started};
+      report.optimizely=state;
+      report.executionStage = 'page-inspection';
       const page = await inspect(browser);
       report.page = page;
-      report.optimizely = await inspectOptimizelyState(browser);
       const os = report.optimizely;
       report.checks.optimizelySdk = os.sdkAvailable
         ? 'Detected' : 'Not detected';
