@@ -8,13 +8,13 @@ const {PRESETS,resolveViewports,sessionCount}=require('../dot-qa/viewport-preset
 const {makePackage}=require('../dot-qa/report-package');
 
 test('quick is the default inexpensive smoke-check viewport',()=>{
-  assert.deepEqual(resolveViewports(),['1440x900','768x1024','390x844']);
-  assert.equal(sessionCount(resolveViewports()),24);
+  assert.deepEqual(resolveViewports(),['1366x768','768x1024']);
+  assert.equal(sessionCount(resolveViewports()),16);
 });
 test('standard and expanded presets increase viewport coverage deliberately',()=>{
-  assert.deepEqual(resolveViewports({preset:'standard'}),['1440x900','1280x720','1024x768','768x1024','430x932','390x844']);
-  assert.deepEqual(resolveViewports({preset:'expanded'}),['1920x1080','1440x900','1280x720','1024x768','768x1024','430x932','390x844','360x800']);
-  assert.equal(sessionCount(resolveViewports({preset:'expanded'})),64);
+  assert.deepEqual(resolveViewports({preset:'standard'}),['1366x768','1024x768','768x1024']);
+  assert.deepEqual(resolveViewports({preset:'expanded'}),['1920x1080','1440x900','1366x768','1280x720','1024x768','768x1024']);
+  assert.equal(sessionCount(resolveViewports({preset:'expanded'})),48);
   assert(Object.isFrozen(PRESETS));
 });
 test('explicit viewport override is validated and order preserved',()=>{
