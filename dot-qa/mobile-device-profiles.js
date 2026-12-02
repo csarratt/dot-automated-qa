@@ -16,9 +16,9 @@ function getProfile({platform,profile='verified',configFile=DEFAULT_CONFIG}={}){
       ' profile; select an available simulator/emulator from Sauce Platform Configurator first');
   if(typeof candidate.deviceName!=='string'||!candidate.deviceName.trim()||
     typeof candidate.platformVersion!=='string'||
-    !/^\d+(?:\.\d+){0,2}$/.test(candidate.platformVersion)||
-    typeof candidate.appiumVersion!=='string'||
-    !/^\d+(?:\.\d+){0,2}$/.test(candidate.appiumVersion))
+    (!/^\d+(?:\.\d+){0,2}$/.test(candidate.platformVersion)&&!(profile==='current'&&candidate.platformVersion==='current_major'))||
+    (!(profile==='current'&&candidate.appiumVersion===undefined)&&
+    (typeof candidate.appiumVersion!=='string'||!/^\d+(?:\.\d+){0,2}$/.test(candidate.appiumVersion))))
       throw new Error('Invalid '+platform+' device entry in '+profile+' profile');
   return {platform,profile,
     deviceName:candidate.deviceName,
