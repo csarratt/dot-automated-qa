@@ -462,3 +462,37 @@ node dot-qa/run-mobile-pilot.js --platform android --device-name 'EXACT_ANDROID_
 Each platform pilot requests **two Sauce sessions** (baseline then variation). The selected virtual device's native CSS viewport is logged without storing or printing the preview URL from test code. Sauce/WebDriver logs can still contain private parameters, so keep logs and recordings internal. The staging tunnel name/owner used by the existing desktop runner is selected for rwww, but virtual device connectivity to that tunnel is **not yet verified**.
 
 A completed pilot proves only that Sauce opened the mobile browser, the page displayed main content and the viewport evidence was captured. **It does not prove the correct Optimizely variation was applied, the full QA suite passed, or the Box/SharePoint handoff completed.** Next implementation after both pilots succeed is integrating mobile-specific snapshots and baselines with the existing report, without assuming desktop window sizing.
+
+## Current-device configuration and responsive run policy (December 2026)
+
+The verified virtual-device pilots succeeded on:
+- iOS Safari: `iPhone 16 Simulator`, iOS `18.6`, Appium `2.11.3`
+- Android Chrome: `Google Pixel 8 Emulator`, Android `15.0`, Appium `3.8.0`
+
+Their settings are now centrally stored in `dot-qa/mobile-devices.json`. The `verified` profile retains these known-good fallbacks. The `current` profile is intentionally `null` for both platforms until an exact recent simulator/emulator name, OS version and compatible Appium version are copied from the **USAA Sauce Labs Platform Configurator** and validated. Do not assume the newest OS version is the largest share of member sessions; prioritize available stable devices and refine with member analytics.
+
+Files:
+- New `dot-qa/mobile-devices.json`, `dot-qa/mobile-device-profiles.js`
+- Updated `dot-qa/mobile-pilot-capabilities.js`, `dot-qa/wdio-mobile-pilot.conf.js`, `dot-qa/run-mobile-pilot.js`, `test/mobile-pilot.test.js`
+- Updated `dot-qa/viewport-presets.js`, `test/operational-qa.test.js`
+
+From the original project root:
+```bash
+node --test test/mobile-pilot.test.js test/operational-qa.test.js
+node dot-qa/run-mobile-pilot.js --platform ios --profile verified --url 'YOUR_APPROVED_PREVIEW_URL'
+node dot-qa/run-mobile-pilot.js --platform android --profile verified --url 'YOUR_APPROVED_PREVIEW_URL'
+```
+Each mobile pilot runs baseline and variation. It is still a *connectivity and viewport/content pilot*, NOT the complete Optimizely regression suite. A `current` profile without verified selections fails immediately without creating any Sauce session.
+
+To activate newer devices, manually edit the two `current` entries in your local approved copy of `mobile-devices.json`, e.g.:
+```json
+"current": {
+  "ios": {"deviceName":"EXACT_SAUCE_IPHONE_SIMULATOR","platformVersion":"SELECTED_IOS_VERSION","appiumVersion":"CONFIGURATOR_APPIUM_VERSION","armRequired":true},
+  "android": {"deviceName":"EXACT_SAUCE_ANDROID_EMULATOR","platformVersion":"SELECTED_ANDROID_VERSION","appiumVersion":"CONFIGURATOR_APPIUM_VERSION"}
+}
+```
+The placeholder values in this **example** are not runnable. Use only exact values currently displayed in the authorized Configurator. Then run a single platform at a time with `--profile current`. Keep the previous verified profile until both new pilots pass.
+
+The desktop `quick` preset is now `1366x768,768x1024` (16 Sauce browser sessions). Desktop `standard` is `1366x768,1024x768,768x1024`; `expanded` adds further desktop/tablet widths requiring separate verification. Desktop presets intentionally **do not** include 390px/430px windows because Chrome, Firefox and Edge cannot attain those using the currently available desktop window-resizing method. Mobile is tested through the native virtual browsers instead.
+
+**Not yet completed:** automated single-command combined desktop/mobile execution, shared full QA assertions on virtual devices, mobile screenshot collection and a unified report. The mobile pilots must be promoted into the main validation/reporting pipeline only after current devices are verified; do not treat separate pilot success as a complete mobile experiment QA PASS.
